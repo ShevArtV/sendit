@@ -35,14 +35,13 @@ switch ($modx->event->name) {
         require_once $corePath . 'components/sendit/services/sitokenttl.class.php';
         $token = SiTokenTtl::issue($modx, SendIt::getSession($modx));
 
-        $data = [
+        $data = array_merge(SiTokenTtl::cookieData($modx, $token), [
             'simsgantispam' => $modx->lexicon('si_msg_trusted_err'),
-            'sitoken' => $token['sitoken'],
             'sitrusted' => '0',
             'sijsconfigpath' => $jsConfigPath,
             'sipowchallenge' => $powChallenge,
             'sibehaviorkey' => $behaviorKey,
-        ];
+        ]);
         SendIt::setSession($modx, array_merge($token, [
             'sendingLimits' => [],
             'powChallenge' => $powChallenge,

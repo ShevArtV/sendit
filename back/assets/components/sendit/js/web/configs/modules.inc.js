@@ -88,6 +88,7 @@ export const ModulesConfig = {
     eventKey: 'siEvent',
     goalKey: 'siGoal',
     actionUrl: '/assets/components/sendit/action.php',
+    tokenRefreshMargin: 60,     // За сколько секунд до истечения токена брать новый перед отправкой
     errorBlockSelector: '[data-si-error="${fieldName}"]',
     eventSelector: '[data-si-event="${eventName}"]',
     errorClass: 'si-error'

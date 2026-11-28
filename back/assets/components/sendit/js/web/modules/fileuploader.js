@@ -372,7 +372,8 @@ class FileUploader {
     this.chunksQueue[filename] && this.sendNext(file, filename);
   }
 
-  uploadChunk(chunk, chunkId, file, filename) {
+  async uploadChunk(chunk, chunkId, file, filename) {
+    await this.factory.hub.Sending?.tokenKeeper?.ensureFresh();
     return fetch(this.factory.hub.Sending?.config.actionUrl, {
       method: 'POST',
       headers: {

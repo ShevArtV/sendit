@@ -1,4 +1,5 @@
 import {Base} from './base.js';
+import {TokenKeeper} from './tokenkeeper.js';
 
 export class Sending extends Base {
   initialize() {
@@ -11,6 +12,11 @@ export class Sending extends Base {
       error: 'si:send:error',
       finish: 'si:send:finish',
     };
+    this.tokenKeeper = new TokenKeeper(this.hub, this.config.actionUrl, this.config.tokenRefreshMargin ?? 60);
+    // Формы, отправленные сабмитом, — повтор после отказа по токену идёт через requestSubmit (капча решится заново)
+    this.submitRoots = new WeakSet();
+    // Цели, уже повторённые после отказа по токену, — против цикла
+    this.tokenRetried = new WeakSet();
 
     document.addEventListener('submit', (e) => {
       const submitter = e.target.closest(this.config.eventSelector.replace('="${eventName}"', ''));
@@ -21,6 +27,7 @@ export class Sending extends Base {
         if (submitter && submitter.dataset[this.config.eventKey] !== e.type) {
           return false;
         }
+        this.submitRoots.add(root);
         this.sendRequest(root, root.dataset[this.config.presetKey]);
       }
     });
@@ -109,6 +116,14 @@ export class Sending extends Base {
   }
 
   async fetch(target, url, headers, params, method = 'POST') {
+    const viaSubmit = this.submitRoots.delete(target);
+    const replayParams = new FormData();
+    params.forEach((value, key) => replayParams.append(key, value));
+    if ('X-SITOKEN' in headers) {
+      await this.tokenKeeper.ensureFresh();
+      headers['X-SITOKEN'] = this.tokenKeeper.getToken();
+    }
+
     const preset = headers['X-SIPRESET'] || '';
     const protection = window.siConfig?.protectionMap?.[preset] || {};
 
@@ -193,6 +208,16 @@ export class Sending extends Base {
       }
     })) {
       return;
+    }
+
+    if (this.needsTokenRetry(target)) {
+      const retry = viaSubmit && target.tagName === 'FORM'
+        ? () => target.requestSubmit()
+        : () => this.fetch(target, url, headers, replayParams, method);
+      const retried = await this.retryAfterTokenError(target, retry);
+      if (retried) {
+        return retried.result;
+      }
     }
 
     if (this.result.success) {
@@ -283,6 +308,34 @@ export class Sending extends Base {
     if (result.data.clearFieldsOnSuccess) {
       this.resetForm(root);
     }
+  }
+
+  /**
+   * Токен истёк, пока страница была открыта: ошибку не показываем, один раз повторяем отправку.
+   * Ошибки полей — обычный ответ, не повторяем. Синхронно: this.result общий для параллельных отправок.
+   */
+  needsTokenRetry(target) {
+    const tokenError = !this.result.success && this.result.data?.tokenError && !this.result.data?.errors;
+    if (!tokenError || this.tokenRetried.has(target)) {
+      this.tokenRetried.delete(target);
+      return false;
+    }
+    return true;
+  }
+
+  /** Новый токен и повтор отправки; не удалось обновить — false, ответ отдаётся как обычная ошибка. */
+  async retryAfterTokenError(target, retry) {
+    const result = this.result;
+    try {
+      await this.tokenKeeper.refresh();
+    } catch (e) {
+      console.error('SendIt token refresh error:', e);
+      this.result = result;
+      return false;
+    }
+    this.tokenRetried.add(target);
+    delete this.result;
+    return {result: await retry()};
   }
 
   error(result, root) {

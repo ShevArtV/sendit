@@ -27,8 +27,14 @@ $res = [
 
 $session = SendIt::getSession($modx);
 
+// Свежий токен без загрузки страницы: JS зовёт перед истечением текущего и после отказа по токену
+if ($action === 'token') {
+    $data = SiTokenTtl::refresh($modx);
+    die(json_encode($data ? ['success' => true, 'message' => '', 'data' => $data] : $sendit->error('si_msg_token_err', ['tokenError' => true])));
+}
+
 if (!SiTokenTtl::isValid($modx, $session, (string)$token)) {
-    die(json_encode($sendit->error('si_msg_token_err')));
+    die(json_encode($sendit->error('si_msg_token_err', ['tokenError' => true])));
 }
 
 switch ($action) {
