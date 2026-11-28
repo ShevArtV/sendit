@@ -170,19 +170,33 @@ export class Sending extends Base {
         Sending: this
       }
     })) {
+      this.finish(target, headers, this.aborted('cancelled'));
       return;
     }
 
     if(!protection.sign && Number(this.fetchOptions.body.get('isBot')) === 1){
       this.hub.Notify?.info(this.hub.getComponentCookie('simsgantispam'));
+      this.finish(target, headers, this.aborted('antibot'));
       return;
     }
 
     this.resetAllErrors(target);
 
-    const response = await fetch(url, this.fetchOptions);
-
-    this.result = await response.json();
+    let result;
+    try {
+      const response = await fetch(url, this.fetchOptions);
+      result = await response.json();
+    } catch (e) {
+      console.error('SendIt request error:', e);
+      this.finish(target, headers, this.aborted('network'));
+      return;
+    }
+    // Ответ без data (например [] на неизвестный экшен) не должен ронять обработку ниже
+    if (!result || typeof result !== 'object' || Array.isArray(result)) {
+      result = {success: false, message: '', data: {}};
+    }
+    result.data = result.data || {};
+    this.result = result;
 
     if (this.result.data?._newPowChallenge) {
       this.hub.ProofOfWork && (this.hub.ProofOfWork.challenge = this.result.data._newPowChallenge);
@@ -207,17 +221,15 @@ export class Sending extends Base {
         Sending: this
       }
     })) {
-      return;
+      return this.complete(target, headers, false);
     }
 
-    if (this.needsTokenRetry(target)) {
-      const retry = viaSubmit && target.tagName === 'FORM'
-        ? () => target.requestSubmit()
-        : () => this.fetch(target, url, headers, replayParams, method);
-      const retried = await this.retryAfterTokenError(target, retry);
-      if (retried) {
-        return retried.result;
-      }
+    if (this.needsTokenRetry(target) && await this.refreshForRetry(target)) {
+      // Этот цикл закончен, повтор начнёт свой: before у подписчиков парный с finish
+      this.finish(target, headers, this.aborted('retry'));
+      return viaSubmit && target.tagName === 'FORM'
+        ? target.requestSubmit()
+        : this.fetch(target, url, headers, replayParams, method);
     }
 
     if (this.result.success) {
@@ -232,7 +244,7 @@ export class Sending extends Base {
           Sending: this
         }
       })) {
-        return;
+        return this.complete(target, headers, false);
       }
 
       this.success(this.result, target);
@@ -248,7 +260,7 @@ export class Sending extends Base {
           Sending: this
         }
       })) {
-        return;
+        return this.complete(target, headers, false);
       }
 
       this.error(this.result, target);
@@ -268,6 +280,23 @@ export class Sending extends Base {
       }
     }
 
+    return this.complete(target, headers);
+  }
+
+  /** Конец цикла с ответом сервера: finish и выдача результата (отменённая подписчиком обработка — без него). */
+  complete(target, headers, returnResult = true) {
+    const result = this.result;
+    delete this.result;
+    this.finish(target, headers, result);
+    return returnResult ? result : undefined;
+  }
+
+  /**
+   * si:send:finish — ровно один на каждый si:send:before, чем бы ни кончилась отправка:
+   * подписчики снимают по нему блокировку формы и спиннер. detail.aborted — почему запрос
+   * не дошёл до обработки ответа: cancelled, antibot, network, retry; пусто — ответ получен.
+   */
+  finish(target, headers, result) {
     this.hub.dispatchEvent(this.events.finish, {
       bubbles: true,
       cancelable: false,
@@ -275,14 +304,15 @@ export class Sending extends Base {
         action: headers['X-SIACTION'],
         headers: headers,
         target: target,
-        result: this.result,
+        result: result,
+        aborted: result.data?.aborted || '',
         Sending: this
       }
     });
+  }
 
-    const result = this.result;
-    delete this.result;
-    return result;
+  aborted(reason) {
+    return {success: false, message: '', data: {aborted: reason}};
   }
 
   success(result, root) {
@@ -323,8 +353,8 @@ export class Sending extends Base {
     return true;
   }
 
-  /** Новый токен и повтор отправки; не удалось обновить — false, ответ отдаётся как обычная ошибка. */
-  async retryAfterTokenError(target, retry) {
+  /** Новый токен перед повтором; не удалось — false, ответ отдаётся как обычная ошибка. */
+  async refreshForRetry(target) {
     const result = this.result;
     try {
       await this.tokenKeeper.refresh();
@@ -334,8 +364,7 @@ export class Sending extends Base {
       return false;
     }
     this.tokenRetried.add(target);
-    delete this.result;
-    return {result: await retry()};
+    return true;
   }
 
   error(result, root) {
