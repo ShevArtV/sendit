@@ -202,62 +202,79 @@ class Identification
      */
     public function login(): bool
     {
-        $contexts = $this->config['authenticateContexts'] ?? '';
         $passwordField = !empty($this->config['passwordField']) ? $this->config['passwordField'] : 'password';
         $usernameField = !empty($this->config['usernameField']) ? $this->config['usernameField'] : 'username';
+        $errorField = $this->config['errorFieldName'] ?? 'errorLogin';
 
-        if (!$this->values[$usernameField] || !$this->values[$passwordField]) {
+        if (empty($this->values[$usernameField]) || empty($this->values[$passwordField])) {
             (new siLogger($this->modx))->write('Не заполнен логин или пароль при авторизации', [
                 'usernameField' => $usernameField,
                 'passwordField' => $passwordField,
             ], 'debug', 'auth');
-            $this->hook->addError($this->config['errorFieldName'], $this->modx->lexicon('si_msg_login_err'));
+            $this->hook->addError($errorField, $this->modx->lexicon('si_msg_login_err'));
             return false;
         }
 
         if (!$username = $this->getUsername($usernameField, $this->values[$usernameField])) {
-            $this->hook->addError($this->config['errorFieldName'], $this->modx->lexicon('si_msg_username_err'));
+            $this->hook->addError($errorField, $this->modx->lexicon(self::hideUser($this->modx, $this->config) ? 'si_msg_auth_failed' : 'si_msg_username_err'));
             return false;
         }
 
-        $c = [
-            'login_context' => $this->modx->context->key,
-            'add_contexts' => $contexts,
-            'username' => $username,
-            'password' => $this->values[$passwordField],
-            'rememberme' => $this->values['rememberme'] ?? 0,
-        ];
-
-        $processorName = $this->version === 2 ? '/security/login' : 'Security/Login';
-        $response = $this->modx->runProcessor($processorName, $c);
-        if ($response->isError()) {
-            $this->hook->addError($this->config['errorFieldName']??'errorLogin', $response->getMessage());
+        if ($error = $this->authenticate($username, (string)$this->values[$passwordField])) {
+            $this->hook->addError($errorField, $error);
             return false;
         }
         return true;
     }
 
+    /**
+     * Вход по паролю процессором MODX (его же блокировка по failed_login_attempts).
+     * @param string $username
+     * @param string $password
+     * @return string текст ошибки или пустая строка при успехе
+     */
+    public function authenticate(string $username, string $password): string
+    {
+        $c = [
+            'login_context' => $this->modx->context->key,
+            'add_contexts' => $this->config['authenticateContexts'] ?? '',
+            'username' => $username,
+            'password' => $password,
+            'rememberme' => $this->values['rememberme'] ?? 0,
+        ];
+        $processorName = $this->version === 2 ? '/security/login' : 'Security/Login';
+        $response = $this->modx->runProcessor($processorName, $c);
+        if (!$response->isError()) {
+            return '';
+        }
+        // «заблокирован», «не активирован» и т.п. выдают, что аккаунт существует
+        return self::hideUser($this->modx, $this->config) ? $this->modx->lexicon('si_msg_auth_failed') : (string)$response->getMessage();
+    }
+
+    /**
+     * Сообщения не раскрывают, есть ли пользователь: параметр пресета authHideUser важнее настройки si_auth_hide_user.
+     * @param \modX $modx
+     * @param array $config
+     * @return bool
+     */
+    public static function hideUser(\modX $modx, array $config): bool
+    {
+        if (isset($config['authHideUser']) && $config['authHideUser'] !== '') {
+            return (bool)$config['authHideUser'];
+        }
+        return (bool)$modx->getOption('si_auth_hide_user', null, true);
+    }
+
+    /**
+     * Пользователь по одному полю (usernameField пресета); телефон сравнивается цифрами.
+     * @param string $key
+     * @param mixed $value
+     * @return string username или пустая строка
+     */
     public function getUsername(string $key, $value)
     {
-        $userFields = $this->getTableColumns('modUser');
-        if(in_array($key, $userFields)){
-           $key = 'modUser.' . $key;
-        }else{
-            $profileFields = $this->getTableColumns('modUserProfile');
-            if(in_array($key, $profileFields)){
-                $key = 'Profile.' . $key;
-            }
-        }
-        $q = $this->modx->newQuery('modUser');
-        $q->leftJoin('modUserProfile', 'Profile');
-        $q->where([$key => $value]);
-        $q->select('username');
-        $q->limit(1);
-        $q->prepare();
-        if ($q->stmt->execute()) {
-            return $q->stmt->fetch(PDO::FETCH_COLUMN);
-        }
-        return '';
+        include_once __DIR__ . '/auth/userfinder.class.php';
+        return (new siUserFinder($this->modx, [$key], siUserFinder::MATCH_ALL, siUserFinder::MULTIPLE_FIRST))->find((string)$value)[0] ?? '';
     }
 
     public function getTableColumns($className)

@@ -13,6 +13,10 @@ include_once __DIR__ . '/codesender.interface.php';
 class siAuthCode
 {
     public const CLASS_NAME = 'siAuthCode';
+    /** Отправщики из пакета: подключаются по имени класса, путь указывать не нужно. */
+    public const BUILTIN_SENDERS = [
+        'siEmailCodeSender' => __DIR__ . '/senders/emailcodesender.class.php',
+    ];
 
     private \modX $modx;
     private array $params;
@@ -62,11 +66,37 @@ class siAuthCode
     }
 
     /**
-     * Выпускает код и отдаёт его отправщику проекта.
+     * Длина кода с теми же границами, что у generate().
+     * @return int
+     */
+    public function getLength(): int
+    {
+        return max(4, min(10, (int)$this->params['codeLength']));
+    }
+
+    /**
+     * Для получателя выпущен код, который ещё можно ввести.
      * @param string $recipient
      * @return bool
      */
-    public function issue(string $recipient): bool
+    public function hasActive(string $recipient): bool
+    {
+        $key = self::normalize($recipient);
+        $data = $key ? $this->load($key) : [];
+        return !empty($data['hash']) && $data['expires'] >= time();
+    }
+
+    /**
+     * Выпускает код и отдаёт его отправщику проекта.
+     *
+     * С $deliver = false (неизвестный получатель при si_auth_hide_user) проходят те же проверки и учёт
+     * отправок, а сохраняется хэш случайного кода, который никуда не уходит: ответы на запрос и на ввод
+     * кода не отличаются от ответов существующему пользователю.
+     * @param string $recipient
+     * @param bool $deliver
+     * @return bool
+     */
+    public function issue(string $recipient, bool $deliver = true): bool
     {
         if (!$key = self::normalize($recipient)) {
             return $this->fail('si_msg_code_recipient_err');
@@ -88,6 +118,10 @@ class siAuthCode
         }
 
         $code = $this->generate((int)$this->params['codeLength']);
+        if (!$deliver) {
+            $this->store($key, $code, $now, $sends);
+            return true;
+        }
         if (is_object($this->modx->event)) {
             $this->modx->event->returnedValues = null;
         }
@@ -106,6 +140,19 @@ class siAuthCode
             (new siLogger($this->modx))->write('Отправщик не доставил код', ['class' => get_class($sender), 'error' => $sender->getError()], 'error', 'auth');
             return $this->fail($sender->getError() ?: 'si_msg_code_send_err');
         }
+        $this->store($key, $code, $now, $sends);
+        return true;
+    }
+
+    /**
+     * @param string $key
+     * @param string $code
+     * @param int $now
+     * @param array $sends
+     * @return void
+     */
+    private function store(string $key, string $code, int $now, array $sends): void
+    {
         $sends[] = $now;
         $this->save($key, [
             'hash' => $this->hash($key, $code),
@@ -114,7 +161,6 @@ class siAuthCode
             'sentAt' => $now,
             'sends' => $sends,
         ]);
-        return true;
     }
 
     /**
@@ -153,6 +199,9 @@ class siAuthCode
     {
         $class = (string)($this->params['codeSender'] ?? '') ?: (string)$this->modx->getOption('si_code_sender', null, '');
         $path = (string)($this->params['codeSenderPath'] ?? '') ?: (string)$this->modx->getOption('si_code_sender_path', null, '');
+        if (!$path && isset(self::BUILTIN_SENDERS[$class])) {
+            $path = self::BUILTIN_SENDERS[$class];
+        }
         if ($path) {
             $path = str_replace(['{core_path}', '{base_path}'], [MODX_CORE_PATH, MODX_BASE_PATH], $path);
             if (is_file($path)) {

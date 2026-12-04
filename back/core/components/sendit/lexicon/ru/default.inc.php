@@ -126,3 +126,21 @@ $_lang['si_msg_code_wrong_err'] = 'Неверный код.';
 $_lang['si_msg_code_expired_err'] = 'Код устарел, запросите новый.';
 $_lang['si_msg_code_user_exists_err'] = 'Пользователь уже зарегистрирован, войдите по коду.';
 $_lang['si_msg_code_user_nf'] = 'Пользователь не найден, зарегистрируйтесь.';
+
+$_lang['setting_si_auth_fields'] = 'Поля для поиска пользователя при входе';
+$_lang['setting_si_auth_fields_desc'] = 'Поля modUser / modUserProfile через запятую, в порядке поиска. Для пресетов с параметром loginField (login, login_send). Параметр пресета authFields важнее.';
+$_lang['setting_si_auth_field_match'] = 'Где искать введённый логин';
+$_lang['setting_si_auth_field_match_desc'] = 'typed — значение с @ ищется только в email, похожее на телефон — только в полях с phone в имени, остальное — в прочих полях; all — во всех полях списка по порядку. Параметр пресета authFieldMatch важнее.';
+$_lang['setting_si_auth_multiple'] = 'Если найдено несколько пользователей';
+$_lang['setting_si_auth_multiple_desc'] = 'deny — вход отклоняется с общим сообщением, случай пишется в лог; first — первый по порядку полей, внутри поля — с меньшим id. Параметр пресета authMultiple важнее.';
+$_lang['setting_si_auth_secret_mode'] = 'Что вводят в поле пароля';
+$_lang['setting_si_auth_secret_mode_desc'] = 'auto — код, если введены только цифры длины кода и код был запрошен, иначе пароль; code — только код; password — только пароль; both — сначала код (попытка расходуется), при неудаче пароль. Параметр пресета secretMode важнее.';
+$_lang['setting_si_auth_hide_user'] = 'Не раскрывать, есть ли пользователь';
+$_lang['setting_si_auth_hide_user_desc'] = 'Да — неизвестному логину «код отправлен» без отправки, ошибки входа одним текстом. Нет — прежние сообщения «Пользователь не найден» и т.п. Параметр пресета authHideUser важнее.';
+$_lang['setting_si_code_email_subject'] = 'Тема письма с кодом';
+$_lang['setting_si_code_email_subject_desc'] = 'Для отправщика siEmailCodeSender. Плейсхолдер {site_name}. Пусто — «Код для входа на сайт …». Параметр пресета codeEmailSubject важнее.';
+$_lang['setting_si_code_email_tpl'] = 'Чанк письма с кодом';
+$_lang['setting_si_code_email_tpl_desc'] = 'Для отправщика siEmailCodeSender. В чанке {$code}, {$ttl} (минуты), {$recipient}, {$site_name}. Параметр пресета codeEmailTpl важнее.';
+
+$_lang['si_msg_auth_failed'] = 'Неверный логин, пароль или код.';
+$_lang['si_code_email_subject'] = 'Код для входа на сайт [[+site_name]]';
