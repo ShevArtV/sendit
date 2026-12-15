@@ -125,7 +125,7 @@ export class Sending extends Base {
     }
 
     const preset = headers['X-SIPRESET'] || '';
-    const protection = window.siConfig?.protectionMap?.[preset] || {};
+    const protection = window.siProtection?.[preset] || window.siConfig?.protectionMap?.[preset] || {};
 
     if (protection.sign) {
       try {

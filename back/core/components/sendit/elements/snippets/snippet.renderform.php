@@ -13,4 +13,9 @@ $session = SendIt::getSession($modx);
 $session['presets'][$presetName] = $scriptProperties;
 SendIt::setSession($modx, $session);
 
+if ($presetName !== '') {
+    $SendIt = new SendIt($modx);
+    siProtection::register($modx, $presetName, $SendIt->getProtection($presetName));
+}
+
 return $content;
