@@ -5,7 +5,8 @@ include_once __DIR__ . '/userfinder.class.php';
 include_once dirname(__DIR__) . '/identification.class.php';
 
 /**
- * Вход и регистрация по одноразовому коду (хук siCodeIdentification, method login|register).
+ * Вход и регистрация по одноразовому коду (хук siCodeIdentification, method login|register|auto).
+ * auto: получатель найден среди пользователей — login(), иначе register().
  * Код проверяется здесь заново и гасится: без этого пресет без валидатора siCheckCode
  * пускал бы в любой аккаунт по одному номеру телефона.
  */
@@ -81,6 +82,19 @@ class siCodeIdentification
         }
         $this->modx->invokeEvent('siOnCodeLogin', ['method' => 'register', 'user' => $this->modx->user, 'recipient' => $recipient]);
         return true;
+    }
+
+    /**
+     * Вход, если получатель есть среди пользователей, иначе регистрация.
+     * siOnCodeLogin получает фактическую ветку (method login или register).
+     * Неактивный или заблокированный пользователь найден — уходит в login() и получает ошибку входа.
+     * @return bool
+     */
+    public function auto(): bool
+    {
+        $field = $this->config['codeField'];
+        $recipient = (string)($this->values[$field] ?? '');
+        return self::findUsername($this->modx, $field, $recipient) !== '' ? $this->login() : $this->register();
     }
 
     /**

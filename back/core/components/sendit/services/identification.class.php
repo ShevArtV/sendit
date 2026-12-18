@@ -71,11 +71,11 @@ class Identification
         $moderate = $this->config['moderate'] ?? false;
         $activationResourceId = $this->config['activationResourceId'] ?? $this->modx->getOption('site_start', '', 1);
         $userGroupsField = $this->config['usergroupsField'] ?? '';
-        $defaultUserGroups = explode(',', $this->config['usergroups']) ?? [];
+        $defaultUserGroups = self::parseUserGroups($this->config['usergroups'] ?? '');
         $this->modx->user = $this->modx->getObject('modUser', 1);
         $userGroups = !empty($userGroupsField) && array_key_exists($userGroupsField, $this->values) ? $this->values[$userGroupsField] : $defaultUserGroups;
-        if(is_string($userGroups)){
-            $userGroups = explode(',', $userGroups);
+        if (is_string($userGroups)) {
+            $userGroups = self::parseUserGroups($userGroups);
         }
         if (!empty($userGroups)) {
             foreach ($userGroups as $k => $group) {
@@ -249,6 +249,17 @@ class Identification
         }
         // «заблокирован», «не активирован» и т.п. выдают, что аккаунт существует
         return self::hideUser($this->modx, $this->config) ? $this->modx->lexicon('si_msg_auth_failed') : (string)$response->getMessage();
+    }
+
+    /**
+     * Группы из строки «группа[:роль[:ранг]],…»: пустые элементы отбрасываются,
+     * иначе пустой usergroups давал группу '' и регистрация падала.
+     * @param mixed $groups
+     * @return array
+     */
+    public static function parseUserGroups($groups): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', (string)$groups)), 'strlen'));
     }
 
     /**
