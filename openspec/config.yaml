@@ -1,0 +1,20 @@
+schema: spec-driven
+
+context: |
+  Language: ru
+  All artifacts must be written in ru.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Проект: MODX-пакет SendIt — AJAX-формы, загрузка файлов, вход, регистрация и вход по одноразовому коду.
+  Стек: PHP 7.4+, MODX Revolution 2.x (xPDO), FormIt. Линия MODX 3 — отдельный репозиторий sendit3.
+  Сборка transport-пакета — modxbuilder/sendit/build на dev-стенде (живой MODX с БД), не локально.
+
+rules:
+  proposal:
+    - В разделе Why назвать основание (задача доски QueueWarden ГГММ-N или слово оператора) и цель одной строкой
+    - Требования оператора и автора задачи — первыми и дословно по смыслу
+    - Явно перечислить, что НЕ входит в change
+  specs:
+    - Каждый сценарий проверяем тестом из tests/ или воспроизводимой командой; WHEN — конкретное состояние и действие, THEN — наблюдаемый результат
+  tasks:
+    - На каждый сценарий дельты — пункт с тестом, который его проверяет (файл теста)
+    - Последние пункты — запись в changelog (back/core/components/sendit/docs/changelog.txt), подъём версии и релиз пакета по скиллу modx-package-release, openspec archive перед мержем

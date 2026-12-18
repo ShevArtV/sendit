@@ -66,6 +66,17 @@ class siAuthCode
     }
 
     /**
+     * Введённый код без пробелов и дефисов: маска 123-456 или 123 456 не сжигает попытку.
+     * Только разделители, а не все нецифровые символы: код из siOnBeforeSendCode может быть буквенным.
+     * @param string $code
+     * @return string
+     */
+    public static function normalizeCode(string $code): string
+    {
+        return (string)preg_replace('/[\s\-]+/u', '', $code);
+    }
+
+    /**
      * Длина кода с теми же границами, что у generate().
      * @return int
      */
@@ -177,7 +188,8 @@ class siAuthCode
         if (empty($data['hash']) || $data['expires'] < time()) {
             return $this->fail('si_msg_code_expired_err');
         }
-        if (!hash_equals($data['hash'], $this->hash($key, trim($code)))) {
+        // код с маской (123-456, 123 456) сравнивается без разделителей — см. hash()
+        if (!hash_equals($data['hash'], $this->hash($key, $code))) {
             $data['attempts'] = (int)$data['attempts'] + 1;
             if ($data['attempts'] >= (int)$this->params['codeAttempts']) {
                 $data['hash'] = '';
@@ -232,7 +244,8 @@ class siAuthCode
      */
     private function hash(string $key, string $code): string
     {
-        return hash_hmac('sha256', $key . '|' . $code, (string)$this->modx->site_id);
+        // и выданный, и введённый код — без разделителей: маска ввода и код из siOnBeforeSendCode сравниваются одинаково
+        return hash_hmac('sha256', $key . '|' . self::normalizeCode($code), (string)$this->modx->site_id);
     }
 
     /**
