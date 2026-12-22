@@ -300,45 +300,93 @@ class Identification
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
+    /** Служебные поля modUser/modUserProfile: из формы пишутся, только если названы в updateFields. */
+    private const SYSTEM_FIELDS = [
+        'id', 'internalKey', 'sudo', 'primary_group', 'class_key', 'hash_class', 'salt', 'cachepwd',
+        'remote_key', 'remote_data', 'session_stale', 'sessionid', 'createdon',
+    ];
+
     /**
+     * Правка своего профиля. Пишутся только поля из updateFields пресета (пусто — все поля формы, кроме служебных).
+     * Чужой профиль (поле uid) правит только менеджер с правом save_user; без входа — ошибка.
      * @return bool
      */
     public function update(): bool
     {
-        if (isset($this->values['uid'])) {
-            $user = $this->modx->getObject('modUser', (int)$this->values['uid']);
-        } else {
-            $user = $this->modx->user;
+        $errorField = $this->config['errorFieldName'] ?? 'errors';
+        if (!$this->modx->user->isAuthenticated($this->modx->context->get('key'))) {
+            $this->hook->addError($errorField, $this->modx->lexicon('si_msg_not_authenticated'));
+            return false;
         }
 
-        if ($this->modx->user->isAuthenticated($this->modx->context->get('key'))) {
-            $profile = $user->getOne('Profile');
-            $profileData = $profile->toArray();
-            $profileExtended = $profileData['extended'] ?? [];
-            $extended = !empty($this->values['extended']) ? str_replace('&quot;', '"', $this->values['extended']) : '';
-            $extended = $extended ? json_decode($extended, 1) : [];
-            $this->values['extended'] = array_merge($profileExtended, $extended);
-            // пароль сменили вручную — гасим ещё живую ссылку восстановления, иначе она откатит пароль
-            if (!empty($this->values['password'])) {
-                unset($this->values['extended']['activate_pass_before'], $this->values['extended']['temp_password']);
+        $user = $this->modx->user;
+        if (!empty($this->values['uid']) && (int)$this->values['uid'] !== (int)$user->get('id')) {
+            if (!$this->canEditUsers()) {
+                $this->hook->addError($errorField, $this->modx->lexicon('si_msg_uid_denied'));
+                return false;
             }
-            $this->values['dob'] = !empty($this->values['dob']) ? strtotime($this->values['dob']) : $profile->get('dob');
-            $userData = $user->toArray();
-            unset($userData['password']);
-            unset($userData['cachepwd']);
-
-            $user->fromArray(array_merge($userData, $this->values));
-            $profile->fromArray(array_merge($profileData, $this->values));
-            $user->save();
-            $profile->save();
-
-            $this->modx->invokeEvent('siOnUserUpdate', array(
-                'user' => $user,
-                'profile' => $profile,
-                'data' => $this->values
-            ));
+            $user = $this->modx->getObject('modUser', (int)$this->values['uid']);
+            if (!$user) {
+                $this->hook->addError($errorField, $this->modx->lexicon('si_msg_user_not_found'));
+                return false;
+            }
         }
+
+        $values = self::allowedValues($this->values, $this->config['updateFields'] ?? '');
+        $profile = $user->getOne('Profile');
+        $profileData = $profile->toArray();
+        if (array_key_exists('extended', $values)) {
+            $extended = !empty($values['extended']) ? str_replace('&quot;', '"', $values['extended']) : '';
+            $extended = $extended ? json_decode($extended, 1) : [];
+            $values['extended'] = array_merge($profileData['extended'] ?? [], (array)$extended);
+        }
+        // пароль сменили вручную — гасим ещё живую ссылку восстановления, иначе она откатит пароль
+        if (!empty($values['password'])) {
+            $values['extended'] = $values['extended'] ?? ($profileData['extended'] ?? []);
+            unset($values['extended']['activate_pass_before'], $values['extended']['temp_password']);
+        }
+        if (array_key_exists('dob', $values)) {
+            $values['dob'] = !empty($values['dob']) ? strtotime($values['dob']) : $profile->get('dob');
+        }
+        $userData = $user->toArray();
+        unset($userData['password']);
+        unset($userData['cachepwd']);
+
+        $user->fromArray(array_merge($userData, $values));
+        $profile->fromArray(array_merge($profileData, $values));
+        $user->save();
+        $profile->save();
+
+        $this->modx->invokeEvent('siOnUserUpdate', array(
+            'user' => $user,
+            'profile' => $profile,
+            'data' => $values
+        ));
         return true;
+    }
+
+    /**
+     * @return bool вошёл в админку и может сохранять пользователей
+     */
+    private function canEditUsers(): bool
+    {
+        $mgr = $this->modx->user->hasSessionContext('mgr') ? $this->modx->getContext('mgr') : null;
+        return $mgr && $mgr->checkPolicy('save_user');
+    }
+
+    /**
+     * Значения формы, разрешённые к записи в modUser/modUserProfile: uid не пишется никогда.
+     * @param array $values
+     * @param mixed $fields список через запятую; пусто — все значения, кроме SYSTEM_FIELDS
+     * @return array
+     */
+    public static function allowedValues(array $values, $fields): array
+    {
+        unset($values['uid']);
+        $fields = array_values(array_filter(array_map('trim', explode(',', (string)$fields)), 'strlen'));
+        return $fields
+            ? array_intersect_key($values, array_flip($fields))
+            : array_diff_key($values, array_flip(self::SYSTEM_FIELDS));
     }
 
     /**
