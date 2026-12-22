@@ -144,3 +144,6 @@ $_lang['setting_si_code_email_tpl_desc'] = 'Для отправщика siEmailC
 
 $_lang['si_msg_auth_failed'] = 'Неверный логин, пароль или код.';
 $_lang['si_code_email_subject'] = 'Код для входа на сайт [[+site_name]]';
+$_lang['si_msg_not_authenticated'] = 'Войдите в личный кабинет.';
+$_lang['si_msg_user_not_found'] = 'Пользователь не найден.';
+$_lang['si_msg_uid_denied'] = 'Недостаточно прав, чтобы изменить данные другого пользователя.';

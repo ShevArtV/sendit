@@ -1,3 +1,18 @@
+2.13.0-pl
+==============
+- Identification, method = update (пресеты dataedit, editpass): новый параметр пресета updateFields —
+  список полей через запятую, которые разрешено записать в пользователя и профиль. Остальные поля
+  формы (email, username, extended…) игнорируются, подменить их из браузера нельзя. Без
+  updateFields пишутся все поля формы, как раньше, кроме служебных: id, internalKey, sudo,
+  primary_group, class_key, hash_class, salt, cachepwd, remote_key, remote_data, session_stale,
+  sessionid, createdon. Служебное поле пишется, только если названо в updateFields.
+- ЛОМАЮЩЕЕ. Правка чужого профиля (поле uid) требует сессии менеджера (mgr) и права save_user, иначе
+  ошибка. Свой uid в форме по-прежнему допустим.
+- Без входа update() возвращает ошибку «Войдите в личный кабинет.» (si_msg_not_authenticated)
+  вместо молчаливого «Данные сохранены.» без записи.
+- Событие siOnUserUpdate: в data только записанные поля, без uid; extended и dob есть, только если
+  пришли из формы (extended — ещё и при смене пароля).
+
 2.12.0-pl
 ==============
 - Хук siCodeIdentification: method = auto — вход, если получатель есть среди пользователей,
