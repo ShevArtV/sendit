@@ -1,6 +1,6 @@
 <?php
 /**
- * Идемпотентное создание системных настроек логирования SendIt в БД стенда
+ * Идемпотентное создание системных настроек SendIt в БД стенда
  * (сборка тянет настройки из БД по namespace=sendit). Запускать на стенде из корня:
  *   php _mk_setting.php
  */
@@ -25,6 +25,42 @@ $defs = array(
         'xtype'     => 'textfield',
         'namespace' => 'sendit',
         'area'      => '',
+    ),
+    'si_trusted_proxies' => array(
+        'value'     => '',
+        'xtype'     => 'textfield',
+        'namespace' => 'sendit',
+        'area'      => 'security',
+    ),
+    'si_code_ip_hourly_limit' => array(
+        'value'     => '20',
+        'xtype'     => 'textfield',
+        'namespace' => 'sendit',
+        'area'      => 'security',
+    ),
+    'si_code_ip_attempts' => array(
+        'value'     => '30',
+        'xtype'     => 'textfield',
+        'namespace' => 'sendit',
+        'area'      => 'security',
+    ),
+    'si_pagination_max_limit' => array(
+        'value'     => '100',
+        'xtype'     => 'textfield',
+        'namespace' => 'sendit',
+        'area'      => 'security',
+    ),
+    'si_blocked_ext_extra' => array(
+        'value'     => '',
+        'xtype'     => 'textfield',
+        'namespace' => 'sendit',
+        'area'      => 'uploads',
+    ),
+    'si_max_session_upload_mb' => array(
+        'value'     => '100',
+        'xtype'     => 'textfield',
+        'namespace' => 'sendit',
+        'area'      => 'uploads',
     ),
 );
 

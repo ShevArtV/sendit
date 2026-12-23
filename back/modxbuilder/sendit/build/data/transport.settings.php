@@ -19,6 +19,12 @@ $packageDefaults = array(
     'si_cabinet_checkout_id' => '0',
     'si_code_sender' => '',
     'si_code_sender_path' => '',
+    'si_trusted_proxies' => '',
+    'si_code_ip_hourly_limit' => '20',
+    'si_code_ip_attempts' => '30',
+    'si_pagination_max_limit' => '100',
+    'si_blocked_ext_extra' => '',
+    'si_max_session_upload_mb' => '100',
 );
 
 /** @var modSystemSetting[] $realSettings */

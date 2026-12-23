@@ -29,6 +29,11 @@ interface siCodeSender
 {
 }
 
+// authcode зависит от siClientIp (лимиты по адресу клиента); тест вырезает include'ы, поэтому
+// подключаем утилиту напрямую. REMOTE_ADDR в тесте не задан → resolve() вернёт null (лимит по IP
+// не применяется), на сравнение кода это не влияет.
+require_once __DIR__ . '/../back/core/components/sendit/services/clientip.class.php';
+
 $source = file_get_contents(__DIR__ . '/../back/core/components/sendit/services/auth/authcode.class.php');
 eval('?>' . preg_replace('/^include_once .*;$/m', '', $source));
 

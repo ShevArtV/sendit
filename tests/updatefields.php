@@ -115,8 +115,10 @@ $system = ['id' => 2, 'internalKey' => 2, 'sudo' => 1, 'primary_group' => 1, 'cl
     'cachepwd' => 'x', 'remote_key' => 'x', 'remote_data' => 'x', 'session_stale' => 'x', 'sessionid' => 'x', 'createdon' => 1];
 [$ok, $modx] = $run([], $system + ['fullname' => 'All']);
 check($ok && $modx->user->get('sudo') === 0 && $modx->user->get('id') === 1 && $modx->eventData === ['fullname' => 'All'], 'Без updateFields служебные поля не пишутся.');
-[$ok, $modx] = $run(['updateFields' => 'primary_group'], ['primary_group' => 5]);
-check($ok && $modx->user->get('primary_group') === 5, 'Служебное поле пишется, если названо в updateFields.');
+// 2.13.2: служебные поля НЕ открываются через updateFields — даже будучи явно названными
+[$ok, $modx] = $run(['updateFields' => 'primary_group,fullname'], ['primary_group' => 5, 'fullname' => 'Named']);
+check($ok && $modx->user->get('primary_group') !== 5 && $modx->user->profile->get('fullname') === 'Named',
+    'Служебное поле не пишется даже если названо в updateFields; обычное пишется.');
 
 [$ok, $modx] = $run(['updateFields' => 'password'], ['password' => 'NewPass123'], static function ($m) {
     $m->user->profile->data['extended'] = ['a' => 1, 'activate_pass_before' => 9, 'temp_password' => 'x'];

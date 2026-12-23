@@ -66,7 +66,15 @@ class SiTokenTtl
 
         $data = self::cookieData($modx, $token);
         $cookie = !empty($_COOKIE['SendIt']) ? json_decode($_COOKIE['SendIt'], true) : [];
-        setcookie('SendIt', json_encode(array_merge(is_array($cookie) ? $cookie : [], $data)), 0, '/');
+        $secure = ($modx->getOption('server_protocol') === 'https')
+            || (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off');
+        setcookie('SendIt', json_encode(array_merge(is_array($cookie) ? $cookie : [], $data)), [
+            'expires' => 0,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => false,
+            'samesite' => 'Lax',
+        ]);
         return $data;
     }
 

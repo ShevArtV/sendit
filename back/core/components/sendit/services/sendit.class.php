@@ -15,6 +15,40 @@ class SendIt
         'php', 'php3', 'php4', 'php5', 'php6', 'php7', 'php8', 'phps', 'pht', 'phtm', 'phtml', 'phar',
         'shtml', 'shtm', 'cgi', 'pl', 'py', 'rb', 'sh', 'bash', 'exe', 'com', 'bat', 'cmd', 'msi',
         'jsp', 'jspx', 'asp', 'aspx', 'asa', 'asax', 'cer', 'htaccess', 'htpasswd', 'user', 'ini', 'conf',
+        // опасны при отдаче браузеру (XSS/скрипты), даже если это «не исполняемый» на сервере тип
+        'svg', 'xml', 'xhtml', 'html', 'htm', 'js', 'mjs',
+    ];
+
+    /** Служебные параметры пресета, которые не должны попадать в ответ клиенту (раскрытие устройства форм). */
+    private const SERVICE_PARAMS = [
+        'hooks', 'snippet', 'method', 'validate', 'customValidators', 'validationErrorMessage',
+        'extends', 'strictValidation',
+        'usergroups', 'usergroupsField', 'allowedUsergroups', 'registerFields', 'updateFields',
+        'passwordField', 'usernameField', 'loginField', 'secretField', 'errorFieldName',
+        'activation', 'moderate', 'autoLogin', 'rememberme', 'authenticateContexts',
+        'activationResourceId', 'activationUrlTime', 'afterLoginRedirectId', 'user_exist', 'authHideUser',
+        'codeField', 'codeMode', 'codeSender', 'codeSenderPath', 'codeLength', 'codeTtl',
+        'codeResendDelay', 'codeAttempts', 'codeHourlyLimit',
+        'emailFrom', 'emailTo', 'emailSubject', 'emailBCC', 'emailCC', 'emailReplyTo', 'emailTpl',
+        'fiTpl', 'fiSubject', 'fiFrom', 'fiReplyTo', 'fiCC', 'fiBCC',
+        'fiarTpl', 'fiarSubject', 'fiarFrom', 'fiarReplyTo', 'fiarCC', 'fiarBCC', 'fiarToField',
+        'formName', 'formFields', 'store',
+        'antispam', 'sendingPerSession', 'pauseBetweenSending',
+        'attachFilesToEmail', 'allowFiles',
+    ];
+
+    /** Хуки, сохраняющие форму/отправляющие письма: всегда после хуков аутентификации. */
+    private const DEFERRED_HOOKS = ['FormItSaveForm', 'email', 'FormItAutoResponder'];
+
+    /**
+     * Пресеты аутентификации/регистрации/кода/правки профиля: в них строгий режим обязателен
+     * всегда — валидатор нельзя снять пропуском поля.
+     */
+    private const STRICT_HOOKS = ['Identification', 'siCodeIdentification', 'siLogin', 'SetUserFields'];
+
+    /** Валидаторы пароля/кода: их нельзя терять при отсутствии поля даже в частичной правке профиля. */
+    private const SECRET_VALIDATORS = [
+        'checkPassLength', 'password_confirm', 'passwordConfirm', 'CheckCode', 'siCheckCode', 'minLength',
     ];
 
     /**
@@ -130,6 +164,16 @@ class SendIt
      */
     private bool $inSanitizeFileName = false;
     /**
+     * Потолок суммарного объёма загрузок на сессию, байт (0 — без лимита).
+     * @var int
+     */
+    private int $maxSessionUpload = 0;
+    /**
+     * Дополнительно запрещённые расширения из настройки si_blocked_ext_extra.
+     * @var string[]
+     */
+    private array $blockedExtExtra = [];
+    /**
      * @var array
      */
     private array $unsetParamsList;
@@ -193,8 +237,17 @@ class SendIt
         $unsetParamsList = $this->modx->getOption('si_unset_params', '', 'emailTo,extends');
         $this->unsetParamsList = array_merge(
             explode(',', $unsetParamsList),
-            ['_pow_nonce', '_behavior_signature', 'isBot', 'usePoW', 'powDifficulty', 'useBehaviorSign', 'maxBotScore', 'minFillTime']
+            // антибот/служебные поля запроса
+            ['_pow_nonce', '_behavior_signature', 'isBot', 'usePoW', 'powDifficulty', 'useBehaviorSign', 'maxBotScore', 'minFillTime'],
+            // наружу уходит только то, что нужно фронту; служебная конфигурация пресета — нет
+            self::SERVICE_PARAMS
         );
+        $this->maxSessionUpload = max(0, (int)$this->modx->getOption('si_max_session_upload_mb', '', 100)) * 1024 * 1024;
+        $extra = (string)$this->modx->getOption('si_blocked_ext_extra', null, '');
+        $this->blockedExtExtra = array_values(array_filter(array_map(
+            static function ($e) { return strtolower(trim((string)$e)); },
+            explode(',', $extra)
+        ), 'strlen'));
         $uploaddir = $this->modx->getOption('si_uploaddir', '', '[[+asseetsUrl]]components/sendit/uploaded_files/');
         $this->uploaddir = str_replace('[[+asseetsUrl]]', $this->assetsPath, $uploaddir);
         $pathToPresets = $this->modx->getOption('si_path_to_presets', '', 'components/sendit/presets/sendit.inc.php');
@@ -292,13 +345,43 @@ class SendIt
      */
     private function prepareValues(): void
     {
+        // Ключи с модификатором вида `поле:allowTags` (FormIt разбирает имя по ':') отключают
+        // экранирование чужого валидатора. Пропускаем только поля, объявленные в validate пресета;
+        // остальные ключи с ':' отбрасываем до обработки.
+        foreach (array_keys($_POST) as $k) {
+            if (is_string($k) && strpos($k, ':') !== false && !isset($this->validates[$k])) {
+                unset($_POST[$k]);
+            }
+        }
+
         foreach ($_POST as $k => $v) {
             $this->setValue($v, $k);
             if (is_array($v)) {
                 $_POST[$k] = json_encode($v);
             }
         }
-        $_POST['fields'] = json_encode($_POST);
+        $_POST['fields'] = json_encode($this->stripSecretSnapshot($_POST));
+    }
+
+    /**
+     * Снимок полей (поле `fields`) сохраняет FormItSaveForm в БД и отдаётся фронту для восстановления.
+     * Пароль и служебные антиспам-поля в него попадать не должны — иначе пароль уедет в таблицу форм
+     * даже со старым пресетом/чанком сайта.
+     *
+     * @param array $post
+     * @return array
+     */
+    private function stripSecretSnapshot(array $post): array
+    {
+        $secret = [
+            'password', 'password_confirm', 'confirmpassword', 'specifiedpassword', 'passwordconfirm',
+            '_pow_nonce', '_behavior_signature', 'isBot',
+        ];
+        foreach ($secret as $k) {
+            unset($post[$k]);
+        }
+
+        return $post;
     }
 
     /**
@@ -405,7 +488,10 @@ class SendIt
             $this->params = array_merge($default, $this->params);
         }
 
-        $this->hooks = !empty($this->params['hooks']) ? explode(',', $this->params['hooks']) : [];
+        // Хуки сохранения формы и писем идут после хуков аутентификации: секретные поля (пароль)
+        // снимаются до сохранения при любом порядке в пресете сайта.
+        $this->hooks = self::orderHooks($this->params['hooks'] ?? []);
+        $this->params['hooks'] = implode(',', $this->hooks);
 
         $this->params['sendGoal'] = $this->params['sendGoal'] ?? $this->modx->getOption('si_send_goal', '', false);
         $this->params['counterId'] = $this->params['counterId'] ?? $this->modx->getOption('si_counter_id', '', '');
@@ -588,10 +674,20 @@ class SendIt
     private function removeUselessField(): void
     {
         $allValidators = [];
+        // Строгий режим: параметр пресета strictValidation либо пресет с хуком аутентификации.
+        // В нём валидатор отсутствующего поля не снимается, а полю подставляется пустое значение,
+        // чтобы обязательность, длина/подтверждение пароля и проверка кода срабатывали серверно.
+        $strict = !empty($this->params['strictValidation']) || (bool)array_intersect(self::STRICT_HOOKS, $this->hooks);
+        // Частичная правка профиля (method=update): неизменяемые поля не требуются, но пароль — остаётся.
+        $partialEdit = ($this->params['method'] ?? '') === 'update';
         foreach ($this->validates as $fieldName => &$validators) {
             $allValidators = array_merge($allValidators, $validators);
             if (!isset($_POST[$fieldName]) && !in_array('checkbox', $validators)) {
-                unset($this->validates[$fieldName]);
+                if ($strict && $this->mustKeepValidators($validators, $partialEdit)) {
+                    $_POST[$fieldName] = '';
+                } else {
+                    unset($this->validates[$fieldName]);
+                }
             }
             $k = array_search('checkbox', $validators);
             if ($k !== false) {
@@ -603,6 +699,21 @@ class SendIt
         }
         $allValidators = array_unique($allValidators);
         $this->setCustomValidators($allValidators);
+    }
+
+    /**
+     * Оставлять ли валидаторы отсутствующего поля в строгом режиме.
+     * @param array $validators
+     * @param bool $partialEdit частичная правка профиля (required на неизменяемые поля не требуется)
+     * @return bool
+     */
+    private function mustKeepValidators(array $validators, bool $partialEdit): bool
+    {
+        $names = array_map(static function ($v) { return explode('=', (string)$v)[0]; }, $validators);
+        if (array_intersect(self::SECRET_VALIDATORS, $names)) {
+            return true;
+        }
+        return !$partialEdit && in_array('required', $names, true);
     }
 
     /**
@@ -711,6 +822,30 @@ class SendIt
     }
 
     /**
+     * Переносит хуки сохранения формы и писем в конец, сохраняя порядок остальных.
+     * @param array|string $hooks
+     * @return array
+     */
+    public static function orderHooks($hooks): array
+    {
+        $list = is_array($hooks)
+            ? $hooks
+            : array_values(array_filter(array_map('trim', explode(',', (string)$hooks)), 'strlen'));
+
+        $front = [];
+        $deferred = [];
+        foreach ($list as $hook) {
+            if (in_array($hook, self::DEFERRED_HOOKS, true)) {
+                $deferred[] = $hook;
+            } else {
+                $front[] = $hook;
+            }
+        }
+
+        return array_merge($front, $deferred);
+    }
+
+    /**
      * @return void
      */
     private function getFormParams(): void
@@ -767,14 +902,11 @@ class SendIt
         }
 
         if ($result['success']) {
-            if (in_array('FormItAutoResponder', $this->hooks) || !empty($this->params['antispam'])) {
-                $countSending = 0;
-                if (isset($this->session['sendingLimits'][$this->formName]['countSending'])) {
-                    $countSending = (int)$this->session['sendingLimits'][$this->formName]['countSending'];
-                }
-                $this->session['sendingLimits'][$this->formName]['countSending'] = ++$countSending;
-                $this->session['sendingLimits'][$this->formName]['lastSendingTime'] = time();
-                SendIt::setSession($this->modx, ['sendingLimits' => $this->session['sendingLimits']]);
+            $rateLimit = in_array('FormItAutoResponder', $this->hooks) || !empty($this->params['antispam'])
+                ? $this->rateLimit()
+                : null;
+            if ($rateLimit) {
+                $rateLimit->hit($this->limitKey());
             }
 
             $snippet = !empty($this->params['snippet']) ? $this->params['snippet'] : 'FormIt';
@@ -783,6 +915,9 @@ class SendIt
                     $this->runSnippet('FormIt');
                     $result = $this->handleFormIt();
                     if (!$result['success']) {
+                        if ($rateLimit) {
+                            $rateLimit->refund($this->limitKey());
+                        }
                         return $this->error($result['message'], $result['data']);
                     }
                 }
@@ -791,6 +926,9 @@ class SendIt
             } else {
                 $this->runSnippet('FormIt');
                 $result = $this->handleFormIt();
+                if (!$result['success'] && $rateLimit) {
+                    $rateLimit->refund($this->limitKey());
+                }
                 $status = $result['success'] ? 'success' : 'error';
                 return $this->$status($result['message'], $result['data']);
             }
@@ -816,7 +954,18 @@ class SendIt
         $snippetName = $this->params['render'] ?? '!pdoResources';
         $pageKey = ($this->params['pagination'] ?? '') . 'page';
         unset($this->params['SendIt']);
-        $this->params['limit'] = (int)($_REQUEST['limit'] ?? $this->params['limit']) ?? 10;
+        // limit из запроса ограничиваем потолком и не допускаем 0 (деление на ноль ниже).
+        $default = (int)($this->params['limit'] ?? 10) ?: 10;
+        $maxLimit = (int)$this->modx->getOption('si_pagination_max_limit', '', 100);
+        $limit = (int)($_REQUEST['limit'] ?? $default);
+        if ($limit < 1) {
+            $limit = $default;
+        }
+        // Значение самого пресета настройка не урезает: она ограничивает только запрос из браузера.
+        if ($maxLimit > 0 && $limit > max($maxLimit, $default)) {
+            $limit = max($maxLimit, $default);
+        }
+        $this->params['limit'] = $limit;
         $currentPage = !empty($_REQUEST[$pageKey]) ? (int)$_REQUEST[$pageKey] : 1;
         $hashParams = [];
         $this->modx->invokeEvent('OnBeforePageRender', [
@@ -1044,26 +1193,42 @@ class SendIt
 
         $pause = $this->params['pauseBetweenSending'] ?? $this->modx->getOption('si_pause_between_sending', '', 30);
         $maxSendingCount = $this->params['sendingPerSession'] ?? $this->modx->getOption('si_max_sending_per_session', '', 2);
-        $now = time();
-        $countSending = 0;
-        $lastSendingTime = $now - $pause;
-        if (isset($this->session['sendingLimits'][$this->formName])) {
-            $countSending = (int)$this->session['sendingLimits'][$this->formName]['countSending'] ?? 0;
-            $lastSendingTime = (int)$this->session['sendingLimits'][$this->formName]['lastSendingTime'] ?? $now - $pause;
+        list($reason, $value) = $this->rateLimit()->check($this->limitKey(), (int)$maxSendingCount, (int)$pause);
+        if ($reason === 'count') {
+            return $this->error('si_msg_count_sending_err', [], ['count' => $value]);
         }
-
-        $timePassed = $now - $lastSendingTime;
-        if ($timePassed >= $pause && $countSending < $maxSendingCount) {
-            return $this->success();
-        }
-        if ($countSending >= $maxSendingCount) {
-            return $this->error('si_msg_count_sending_err', [], ['count' => $maxSendingCount]);
-        }
-        if ($timePassed < $pause) {
-            return $this->error('si_msg_pause_err', [], ['left' => $pause - $timePassed]);
+        if ($reason === 'pause') {
+            return $this->error('si_msg_pause_err', [], ['left' => $value]);
         }
 
         return $this->success();
+    }
+
+    /**
+     * Ключ лимита: имя пресета (проверяется сервером), а не formName из заголовка — сменой formName
+     * квоту не обнулить. Пустой пресет — на formName как запасной ключ.
+     * @return string
+     */
+    private function limitKey(): string
+    {
+        return $this->presetName !== '' ? $this->presetName : (string)$this->formName;
+    }
+
+    /**
+     * @return siRateLimit
+     */
+    private function rateLimit(): siRateLimit
+    {
+        require_once __DIR__ . '/ratelimit.class.php';
+        $recipient = '';
+        if (in_array('FormItAutoResponder', $this->hooks)) {
+            $recipient = $_POST[($this->params['fiarToField'] ?? '') ?: 'email'] ?? '';
+        }
+        return new siRateLimit(
+            $this->modx,
+            (string)($this->session['session_id'] ?? ''),
+            is_scalar($recipient) ? (string)$recipient : ''
+        );
     }
 
     /**
@@ -1159,6 +1324,20 @@ class SendIt
             }
             return $this->error('', $data);
         }
+
+        // Потолок суммарного объёма на сессию: уже принятые файлы + заявленные к загрузке.
+        if ($this->maxSessionUpload > 0) {
+            $sessionTotal = 0;
+            foreach ($this->session['uploadFiles'] ?? [] as $existing) {
+                $sessionTotal += (int)($existing['size'] ?? 0);
+            }
+            $incomingTotal = array_sum(array_map('intval', (array)$filesData));
+            if ($sessionTotal + $incomingTotal > $this->maxSessionUpload) {
+                $data['errors']['size'] = $this->modx->lexicon('si_msg_files_total_err');
+                return $this->error('', $data);
+            }
+        }
+
         foreach ($filesData as $filename => $filesize) {
             $data['aliases'][$filename] = $filename;
 
@@ -1299,8 +1478,16 @@ class SendIt
 
         $relativePath = str_replace($this->basePath, '', $this->uploaddir) . $this->session['session_id'] . '/' . $safeName;
 
+        // Потолок суммарного объёма на сессию по фактически записанным байтам.
+        if ($this->maxSessionUpload > 0) {
+            $sessionBytes = array_sum(array_map('intval', (array)($this->session['uploadedSize'] ?? [])));
+            if ($sessionBytes + strlen($content) > $this->maxSessionUpload) {
+                return $this->error('si_msg_files_total_err', [], ['filename' => $displayName]);
+            }
+        }
+
         if (!is_dir($uploaddir)) {
-            mkdir($uploaddir, 0777, true);
+            mkdir($uploaddir, 0755, true);
         }
 
         if (file_exists($filename)) {
@@ -1326,7 +1513,7 @@ class SendIt
         $chunkName = $fileExt !== '' ? $chunkId . '.' . $fileExt : (string)$chunkId;
         $chunkPath = $dir . $chunkName;
         if (!is_dir($dir)) {
-            mkdir($dir, 0777, true);
+            mkdir($dir, 0755, true);
         }
 
         if (!file_exists($chunkPath) || filesize($chunkPath) < strlen($content)) {
@@ -1484,7 +1671,10 @@ class SendIt
         $base = $this->translitFileName($base);
         $extension = $this->normalizeExtension($extension);
 
-        if ($extension !== '' && in_array($extension, self::BLOCKED_EXTENSIONS, true)) {
+        $blocked = $this->blockedExtExtra
+            ? array_merge(self::BLOCKED_EXTENSIONS, $this->blockedExtExtra)
+            : self::BLOCKED_EXTENSIONS;
+        if ($extension !== '' && in_array($extension, $blocked, true)) {
             // shell.php -> shell-php: исполняемое расширение уезжает в базу имени, а не остаётся хвостом
             $base = $this->translitFileName($base . '-' . $extension);
             $extension = '';
@@ -1715,7 +1905,7 @@ class SendIt
      * @param \modX $modx
      * @return void
      */
-    public static function removeDir(string $dir, \modX $modx): void
+    public static function removeDir(string $dir, \modX $modx, string $base = ''): void
     {
         $allowDirs = $modx->getOption('si_allow_dirs', '', 'uploaded_files');
         $allowDirs = explode(',', $allowDirs);
@@ -1723,6 +1913,17 @@ class SendIt
         if (empty(array_intersect($allowDirs, $dirParts))) {
             return;
         }
+
+        // путь обязан лежать строго внутри каталога загрузок: `../` в session_id не даёт выйти наружу
+        if ($base !== '') {
+            $canonBase = rtrim(self::canonicalPath($base), '/');
+            $canonDir = self::canonicalPath($dir);
+            if ($canonBase === '' || $canonDir === '' || $canonDir === $canonBase
+                || strpos($canonDir . '/', $canonBase . '/') !== 0) {
+                return;
+            }
+        }
+
         if (substr($dir, -1) !== '/') {
             $dir .= '/';
         }
@@ -1732,7 +1933,7 @@ class SendIt
             foreach ($objects as $object) {
                 if ($object != "." && $object != "..") {
                     if (is_dir($dir . $object) && !is_link($dir . $object)) {
-                        SendIt::removeDir($dir . $object, $modx);
+                        SendIt::removeDir($dir . $object, $modx, $base);
                     } else {
                         if (file_exists($dir . $object)) {
                             unlink($dir . $object);
@@ -1744,6 +1945,42 @@ class SendIt
                 rmdir($dir);
             }
         }
+    }
+
+    /**
+     * Допустимый session_id/ключ записи сессии: буквы, цифры, запятая, дефис, подчёркивание
+     * (PHP session_id, hex при si_use_custom_session_id, внутренние ключи вида `code_<md5>`,
+     * `rate_<md5>`, `ip_<md5>`), но без `/`, `.`, `\` — путь `../` в каталог загрузок не выйдет.
+     * @param string $id
+     * @return bool
+     */
+    public static function isValidId(string $id): bool
+    {
+        return (bool)preg_match('/^[A-Za-z0-9,_\-]{1,128}$/', $id);
+    }
+
+    /**
+     * Канонизация пути без обращения к ФС: убирает `.`/`..`, не идёт по симлинкам.
+     * @param string $path
+     * @return string
+     */
+    public static function canonicalPath(string $path): string
+    {
+        $path = str_replace('\\', '/', $path);
+        $absolute = strpos($path, '/') === 0;
+        $result = [];
+        foreach (explode('/', $path) as $part) {
+            if ($part === '' || $part === '.') {
+                continue;
+            }
+            if ($part === '..') {
+                array_pop($result);
+                continue;
+            }
+            $result[] = $part;
+        }
+
+        return ($absolute ? '/' : '') . implode('/', $result);
     }
 
     /**
@@ -1924,7 +2161,8 @@ class SendIt
      */
     public static function setSession(\modX $modx, ?array $values = [], ?string $sessionId = '', ?string $className = 'SendIt'): void
     {
-        if (!$sessionId = $sessionId ?: $_COOKIE['siSession']) {
+        $sessionId = $sessionId ?: ($_COOKIE['siSession'] ?? '');
+        if (!$sessionId || !self::isValidId($sessionId)) {
             return;
         }
 
@@ -1990,10 +2228,20 @@ class SendIt
         $max = date('Y-m-d H:i:s', time() - $storageTime);
         $sessions = $modx->getIterator('siSession', ['class_name' => $className, 'createdon:<' => $max]);
         foreach ($sessions as $session) {
-            if ($className === 'SendIt') {
-                SendIt::removeDir($uploaddir . $session->get('session_id'), $modx);
+            $sessionId = (string)$session->get('session_id');
+            // файлы удаляем только для записей корректного вида; недопустимый id — чистим лишь строку
+            if ($className === 'SendIt' && self::isValidId($sessionId)) {
+                SendIt::removeDir($uploaddir . $sessionId, $modx, $uploaddir);
             }
             $session->remove();
+        }
+
+        // Служебные записи лимитов (антиспам по IP/сессии) чистим вместе с основными сессиями.
+        if ($className === 'SendIt') {
+            $modx->removeCollection('siSession', [
+                'class_name' => 'siRateLimit',
+                'createdon:<' => $max,
+            ]);
         }
     }
 
@@ -2004,7 +2252,8 @@ class SendIt
     public static function getSessionId(\modX $modx): string
     {
         if ($modx->getOption('si_use_custom_session_id', '', false)) {
-            return md5($_SERVER['REMOTE_ADDR'] . $_SERVER['HTTP_USER_AGENT'] . time());
+            // Идентификатор сессии всегда криптослучайный: по нему нельзя предсказать чужой.
+            return bin2hex(random_bytes(16));
         }
         return session_id();
     }

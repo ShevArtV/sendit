@@ -17,8 +17,6 @@ $preset = $headers['x-sipreset'] ?? '';
 $formName = $headers['x-siform'] ?? '';
 $action = $headers['x-siaction'] ?? '';
 
-$sendit = new SendIt($modx, (string)$preset, (string)$formName);
-
 $res = [
     'success' => false,
     'msg' => '',
@@ -26,16 +24,29 @@ $res = [
 ];
 
 $session = SendIt::getSession($modx);
+$modx->lexicon->load('sendit:default');
+
+// Отказ по токену: лёгкий ответ без тяжёлой инициализации SendIt (фронт смотрит data.tokenError).
+$tokenError = static function () use ($modx) {
+    return json_encode([
+        'success' => false,
+        'message' => $modx->lexicon('si_msg_token_err'),
+        'data' => ['tokenError' => true],
+    ]);
+};
 
 // Свежий токен без загрузки страницы: JS зовёт перед истечением текущего и после отказа по токену
 if ($action === 'token') {
     $data = SiTokenTtl::refresh($modx);
-    die(json_encode($data ? ['success' => true, 'message' => '', 'data' => $data] : $sendit->error('si_msg_token_err', ['tokenError' => true])));
+    die($data ? json_encode(['success' => true, 'message' => '', 'data' => $data]) : $tokenError());
 }
 
+// Токен проверяем ДО создания SendIt: санитизация, события и attachFiles не запускаются без токена.
 if (!SiTokenTtl::isValid($modx, $session, (string)$token)) {
-    die(json_encode($sendit->error('si_msg_token_err', ['tokenError' => true])));
+    die($tokenError());
 }
+
+$sendit = new SendIt($modx, (string)$preset, (string)$formName);
 
 switch ($action) {
     case 'validate_files':

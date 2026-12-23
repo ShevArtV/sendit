@@ -2,6 +2,7 @@
 
 include_once dirname(__DIR__) . '/siLogger.class.php';
 include_once dirname(__DIR__) . '/sendit.class.php';
+include_once dirname(__DIR__) . '/clientip.class.php';
 include_once __DIR__ . '/codesender.interface.php';
 
 /**
@@ -21,6 +22,8 @@ class siAuthCode
     private \modX $modx;
     private array $params;
     private string $error = '';
+    /** Достоверный адрес клиента или null, если его нельзя определить (тогда лимит — по получателю). */
+    private ?string $clientIp;
 
     public function __construct(\modX $modx, array $params = [])
     {
@@ -32,6 +35,8 @@ class siAuthCode
             'codeResendDelay' => 60,
             'codeAttempts' => 5,
             'codeHourlyLimit' => 5,
+            'ipHourlyLimit' => (int)$modx->getOption('si_code_ip_hourly_limit', null, 20),
+            'ipAttempts' => (int)$modx->getOption('si_code_ip_attempts', null, 30),
         ], array_filter($params, static function ($value) {
             return $value !== '' && $value !== null;
         }));
@@ -39,6 +44,7 @@ class siAuthCode
         if (!isset($this->modx->packages['sendit'])) {
             $this->modx->addPackage('sendit', $this->modx->getOption('core_path', null, MODX_CORE_PATH) . 'components/sendit/model/');
         }
+        $this->clientIp = siClientIp::resolve($modx);
     }
 
     /**
@@ -124,6 +130,11 @@ class siAuthCode
         if (count($sends) >= (int)$this->params['codeHourlyLimit']) {
             return $this->fail('si_msg_code_limit_err');
         }
+        // Лимит отправок с одного адреса (если его удаётся достоверно определить) — защита от
+        // рассылки кодов на множество получателей с одного клиента.
+        if ($this->ipSendLimited($now)) {
+            return $this->fail('si_msg_code_limit_err');
+        }
         if (!$sender = $this->getSender()) {
             return $this->fail('si_msg_code_sender_err');
         }
@@ -172,6 +183,7 @@ class siAuthCode
             'sentAt' => $now,
             'sends' => $sends,
         ]);
+        $this->ipRecordSend($now);
     }
 
     /**
@@ -184,24 +196,182 @@ class siAuthCode
     public function verify(string $recipient, string $code, bool $consume = false): bool
     {
         $key = self::normalize($recipient);
-        $data = $key ? $this->load($key) : [];
+        if ($key === '') {
+            return $this->fail('si_msg_code_expired_err');
+        }
+        // Слишком много неверных вводов с одного адреса — дальше не проверяем.
+        if ($this->ipAttemptsExceeded()) {
+            return $this->fail('si_msg_code_expired_err');
+        }
+        $data = $this->load($key);
         if (empty($data['hash']) || $data['expires'] < time()) {
             return $this->fail('si_msg_code_expired_err');
         }
         // код с маской (123-456, 123 456) сравнивается без разделителей — см. hash()
         if (!hash_equals($data['hash'], $this->hash($key, $code))) {
-            $data['attempts'] = (int)$data['attempts'] + 1;
-            if ($data['attempts'] >= (int)$this->params['codeAttempts']) {
-                $data['hash'] = '';
-            }
-            $this->save($key, $data);
-            return $this->fail($data['hash'] ? 'si_msg_code_wrong_err' : 'si_msg_code_expired_err');
+            $burned = $this->registerFailure($key);
+            return $this->fail($burned ? 'si_msg_code_expired_err' : 'si_msg_code_wrong_err');
         }
         if ($consume) {
             $data['hash'] = '';
             $this->save($key, $data);
         }
         return true;
+    }
+
+    /**
+     * Атомарное списание попытки неверного ввода: счётчик получателя увеличивается под именованным
+     * локом (параллельные вводы не затирают инкремент), после последней попытки код гаснет.
+     * Параллельно растёт счётчик попыток по адресу.
+     * @param string $key
+     * @return bool код сгорел
+     */
+    private function registerFailure(string $key): bool
+    {
+        $this->ipBumpAttempts();
+        return (bool)$this->withLock($this->sessionKey($key), function () use ($key) {
+            $data = $this->load($key);
+            if (empty($data['hash'])) {
+                return true;
+            }
+            $data['attempts'] = (int)($data['attempts'] ?? 0) + 1;
+            $burned = $data['attempts'] >= (int)$this->params['codeAttempts'];
+            if ($burned) {
+                $data['hash'] = '';
+            }
+            $this->save($key, $data);
+            return $burned;
+        });
+    }
+
+    /**
+     * Лимит отправок кода с одного адреса за час.
+     * @param int $now
+     * @return bool
+     */
+    private function ipSendLimited(int $now): bool
+    {
+        if ($this->clientIp === null) {
+            return false;
+        }
+        $limit = (int)$this->params['ipHourlyLimit'] * siClientIp::limitFactor($this->modx);
+        if ($limit <= 0) {
+            return false;
+        }
+        $data = SendIt::getSession($this->modx, $this->ipKey(), self::CLASS_NAME);
+        $sends = array_filter($data['sends'] ?? [], static function ($time) use ($now) {
+            return $now - $time < 3600;
+        });
+        return count($sends) >= $limit;
+    }
+
+    /**
+     * @param int $now
+     * @return void
+     */
+    private function ipRecordSend(int $now): void
+    {
+        if ($this->clientIp === null) {
+            return;
+        }
+        $data = SendIt::getSession($this->modx, $this->ipKey(), self::CLASS_NAME);
+        $sends = array_values(array_filter($data['sends'] ?? [], static function ($time) use ($now) {
+            return $now - $time < 3600;
+        }));
+        $sends[] = $now;
+        SendIt::setSession($this->modx, ['sends' => $sends], $this->ipKey(), self::CLASS_NAME);
+    }
+
+    /**
+     * @return bool
+     */
+    private function ipAttemptsExceeded(): bool
+    {
+        if ($this->clientIp === null) {
+            return false;
+        }
+        $limit = (int)$this->params['ipAttempts'] * siClientIp::limitFactor($this->modx);
+        if ($limit <= 0) {
+            return false;
+        }
+        $data = SendIt::getSession($this->modx, $this->ipKey(), self::CLASS_NAME);
+        return count($this->recentFails($data)) >= $limit;
+    }
+
+    /**
+     * @return void
+     */
+    private function ipBumpAttempts(): void
+    {
+        if ($this->clientIp === null) {
+            return;
+        }
+        $this->withLock($this->ipKey(), function () {
+            $data = SendIt::getSession($this->modx, $this->ipKey(), self::CLASS_NAME);
+            SendIt::setSession(
+                $this->modx,
+                ['fails' => array_merge($this->recentFails($data), [time()])],
+                $this->ipKey(),
+                self::CLASS_NAME
+            );
+        });
+    }
+
+    /**
+     * Неверные вводы с адреса за последний час.
+     * @param array $data
+     * @return int[]
+     */
+    private function recentFails(array $data): array
+    {
+        $now = time();
+        return array_values(array_filter($data['fails'] ?? [], static function ($time) use ($now) {
+            return $now - $time < 3600;
+        }));
+    }
+
+    /**
+     * @return string
+     */
+    private function ipKey(): string
+    {
+        return 'ip_' . md5((string)$this->clientIp);
+    }
+
+    /**
+     * Сериализует read-modify-write именованным локом MySQL (работает на любом движке таблицы,
+     * в т.ч. MyISAM si_sessions). Без доступного соединения (юнит-тесты) выполняет колбэк напрямую.
+     * @param string $name
+     * @param callable $fn
+     * @return mixed
+     */
+    private function withLock(string $name, callable $fn)
+    {
+        if (!method_exists($this->modx, 'prepare')) {
+            return $fn();
+        }
+        $lock = 'sendit_code_' . md5($name);
+        $acquired = false;
+        try {
+            $stmt = $this->modx->prepare('SELECT GET_LOCK(?, 5)');
+            $acquired = $stmt && $stmt->execute([$lock]) && (int)$stmt->fetchColumn() === 1;
+        } catch (\Throwable $e) {
+            $acquired = false;
+        }
+        try {
+            return $fn();
+        } finally {
+            if ($acquired) {
+                try {
+                    $release = $this->modx->prepare('SELECT RELEASE_LOCK(?)');
+                    if ($release) {
+                        $release->execute([$lock]);
+                    }
+                } catch (\Throwable $e) {
+                    // освобождение не критично: лок снимется при закрытии соединения
+                }
+            }
+        }
     }
 
     /**
