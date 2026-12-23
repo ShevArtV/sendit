@@ -53,6 +53,7 @@ function check(bool $ok, string $msg): void
     }
 }
 
+define('MODX_CORE_PATH', __DIR__ . '/../back/core/');
 $base = __DIR__ . '/../back/core/components/sendit/elements/snippets/validators/';
 
 $run = static function (string $file, array $rows, array $options, array $scriptProperties) use ($base): array {
@@ -88,5 +89,21 @@ check(empty($err), 'userNotExists: пользователь найден — о�
 /* ── параметр пресета authHideUser важнее настройки ── */
 $err = $run('validator.usernotexists.php', [], ['si_auth_hide_user' => false], ['authHideUser' => '1']);
 check(empty($err), 'authHideUser=1 в пресете включает режим hide поверх настройки.');
+
+/* ── userExists в регистрации с письмом активации: занятость почты не показывается ── */
+$register = ['method' => 'register', 'activation' => 1, 'fiarTpl' => 'siActivateEmail',
+    'hooks' => 'Identification,FormItSaveForm,FormItAutoResponder', 'email.vTextUserExists' => 'Почта занята.'];
+$err = $run('validator.userexists.php', [5], ['si_auth_hide_user' => true], $register);
+check(empty($err), 'userExists: регистрация с письмом не сообщает о занятой почте.');
+$err = $run('validator.userexists.php', [5], ['si_auth_hide_user' => false], $register);
+check(isset($err['email']), 'userExists + hide=0: сайт осознанно показывает ошибку.');
+$err = $run('validator.userexists.php', [5], ['si_auth_hide_user' => true], ['activation' => 0] + $register);
+check(isset($err['email']), 'userExists: без активации дубликат блокируется.');
+
+// MODX исполняет сниппет из файла кэша: путь от расположения исходника там не работает.
+$elements = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../back/core/components/sendit/elements/snippets', FilesystemIterator::SKIP_DOTS));
+foreach ($elements as $file) {
+    check(!preg_match('/__DIR__|__FILE__/', file_get_contents((string)$file)), basename((string)$file) . ': путь сниппета строится от core_path.');
+}
 
 echo "OK enum-validators\n";

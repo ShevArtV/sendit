@@ -62,7 +62,7 @@ return [
     'register' => [
         'hooks' => 'Identification,FormItSaveForm,FormItAutoResponder',
         'method' => 'register',
-        'successMessage' => 'Вы успешно зарегистрированы. Подтвердите email для активации учётной записи.',
+        'successMessage' => 'Проверьте почту: мы отправили письмо, чтобы завершить регистрацию.',
         'usePoW' => 1,
         'powDifficulty' => 18,
         'useBehaviorSign' => 1,

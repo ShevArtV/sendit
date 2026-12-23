@@ -9,7 +9,7 @@ $modx = $transport->xpdo;
 
 $packages = array(
     'pdoTools' => array(
-        'version' => '2.13.2-pl',
+        'version' => '2.13.3-pl',
         'service_url' => 'modstore.pro',
     ),
     'FormIt' => array(

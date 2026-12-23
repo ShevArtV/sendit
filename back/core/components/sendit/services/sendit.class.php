@@ -32,6 +32,7 @@ class SendIt
         'emailFrom', 'emailTo', 'emailSubject', 'emailBCC', 'emailCC', 'emailReplyTo', 'emailTpl',
         'fiTpl', 'fiSubject', 'fiFrom', 'fiReplyTo', 'fiCC', 'fiBCC',
         'fiarTpl', 'fiarSubject', 'fiarFrom', 'fiarReplyTo', 'fiarCC', 'fiarBCC', 'fiarToField',
+        'accountExistsTpl', 'accountExistsSubject',
         'formName', 'formFields', 'store',
         'antispam', 'sendingPerSession', 'pauseBetweenSending',
         'attachFilesToEmail', 'allowFiles',
@@ -1560,6 +1561,11 @@ class SendIt
 
         SendIt::removeDir($dir, $this->modx);
 
+        if ($this->modx->getOption('si_check_file_content', '', true) && !$this->contentAllowed($filename, $fileExt)) {
+            @unlink($filename);
+            return $this->error('si_msg_file_content_err', [], ['filename' => $displayName]);
+        }
+
         return $this->success($msg, [
             'path' => $relativePath,
             'percent' => "$percent%",
@@ -1567,6 +1573,22 @@ class SendIt
             'savedName' => $safeName,
             'chunkId' => $chunkId,
         ]);
+    }
+
+    /**
+     * @param string $path
+     * @param string $extension
+     * @return bool
+     */
+    private function contentAllowed(string $path, string $extension): bool
+    {
+        require_once __DIR__ . '/filecontent.class.php';
+        $result = siFileContent::matches($path, $extension);
+        if ($result === null) {
+            $this->modx->log(\modX::LOG_LEVEL_ERROR, '[SendIt] Содержимое файла не проверено: нет расширения PHP fileinfo');
+        }
+
+        return $result !== false;
     }
 
     /**

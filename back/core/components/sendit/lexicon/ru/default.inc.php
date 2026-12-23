@@ -161,3 +161,7 @@ $_lang['setting_si_blocked_ext_extra'] = 'Дополнительно запре�
 $_lang['setting_si_blocked_ext_extra_desc'] = 'Расширения файлов через запятую, которые нельзя загружать в дополнение к встроенному списку.';
 $_lang['setting_si_max_session_upload_mb'] = 'Объём загрузок одной сессии, МБ';
 $_lang['setting_si_max_session_upload_mb_desc'] = 'Сколько мегабайт временных файлов может одновременно хранить одна сессия.';
+$_lang['setting_si_check_file_content'] = 'Проверять содержимое файлов';
+$_lang['setting_si_check_file_content_desc'] = 'Загруженный файл принимается, только если его содержимое соответствует расширению. Нужно расширение PHP fileinfo.';
+$_lang['si_msg_file_content_err'] = 'Содержимое файла не соответствует его расширению. ';
+$_lang['si_account_exists_subject'] = 'Регистрация на сайте';

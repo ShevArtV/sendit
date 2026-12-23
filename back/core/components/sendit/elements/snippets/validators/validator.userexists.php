@@ -24,7 +24,13 @@ $hide = isset($scriptProperties['authHideUser']) && $scriptProperties['authHideU
     ? (bool)$scriptProperties['authHideUser']
     : (bool)$modx->getOption('si_auth_hide_user', null, true);
 
-if(!empty($userId)){
+// Регистрация с письмом отвечает одинаково для любой почты: занятый адрес обработает хук Identification.
+$corePath = $modx->getOption('core_path', null, MODX_CORE_PATH);
+require_once $corePath . 'components/sendit/services/identification.class.php';
+require_once $corePath . 'components/sendit/services/existingaccount.class.php';
+$uniform = $key === 'email' && $param === 'email' && siExistingAccount::applies($modx, $scriptProperties);
+
+if(!empty($userId) && !$uniform){
     $default = $hide ? 'Проверьте правильность введённых данных.' : 'Пользователь уже существует.';
     $msg = ($scriptProperties[$key.'.vTextUserExists'] ?? '') ?: $default;
     $validator->addError($key, $msg);

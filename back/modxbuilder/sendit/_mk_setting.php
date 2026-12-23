@@ -62,6 +62,12 @@ $defs = array(
         'namespace' => 'sendit',
         'area'      => 'uploads',
     ),
+    'si_check_file_content' => array(
+        'value'     => '1',
+        'xtype'     => 'combo-boolean',
+        'namespace' => 'sendit',
+        'area'      => 'uploads',
+    ),
 );
 
 foreach ($defs as $key => $data) {

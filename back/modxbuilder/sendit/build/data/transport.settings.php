@@ -25,6 +25,7 @@ $packageDefaults = array(
     'si_pagination_max_limit' => '100',
     'si_blocked_ext_extra' => '',
     'si_max_session_upload_mb' => '100',
+    'si_check_file_content' => '1',
 );
 
 /** @var modSystemSetting[] $realSettings */
