@@ -1,0 +1,32 @@
+{
+  "name": "shevartv/sendit",
+  "description": "Инструменты разработки пакета SendIt для MODX Revolution 2",
+  "type": "project",
+  "license": "GPL-2.0-or-later",
+  "require": {
+    "php": ">=7.4"
+  },
+  "require-dev": {
+    "modx/revolution": "2.8.9-pl",
+    "phpstan/phpstan": "^2.1"
+  },
+  "config": {
+    "platform": {
+      "php": "7.4.33"
+    },
+    "sort-packages": true,
+    "audit": {
+      "ignore": {
+        "PKSA-xzqv-w6dn-tnz5": "MODX нужен только как исходники для PHPStan: не запускается и в архив пакета не входит"
+      }
+    }
+  },
+  "scripts": {
+    "test": "for f in tests/*.php; do case $f in tests/phpstan-*) continue;; esac; php $f || exit 1; done",
+    "analyse": "phpstan analyse --no-progress --memory-limit=2G",
+    "check": [
+      "@test",
+      "@analyse"
+    ]
+  }
+}

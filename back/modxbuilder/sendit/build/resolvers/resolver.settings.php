@@ -11,6 +11,13 @@ if ($transport->xpdo) {
 
     switch ($options[xPDOTransport::PACKAGE_ACTION]) {
         case xPDOTransport::ACTION_UPGRADE:
+            // Выключенность плагина и приоритеты его событий остаются как на сайте: меняется только источник кода
+            if ($plugin = $modx->getObject('modPlugin', ['name' => 'sendit'])) {
+                $plugin->set('source', 1);
+                $plugin->set('static', true);
+                $plugin->set('static_file', 'core/components/sendit/elements/plugins/plugin.sendit.php');
+                $plugin->save();
+            }
             if ($setting = $modx->getObject('modSystemSetting', ['key' => 'si_frontend_js'])) {
                 if($setting->value === '[[+assetsUrl]]components/sendit/js/web/sendit.js'){
                     $setting->set('value', '[[+assetsUrl]]components/sendit/js/web/index.js');

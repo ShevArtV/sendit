@@ -26,6 +26,7 @@ $packageDefaults = array(
     'si_blocked_ext_extra' => '',
     'si_max_session_upload_mb' => '100',
     'si_check_file_content' => '1',
+    'si_error_on_failed_hook' => '0',
 );
 
 /** @var modSystemSetting[] $realSettings */

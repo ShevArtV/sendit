@@ -31,3 +31,20 @@ TBD - created by archiving change security-hardening. Update Purpose after archi
 #### Scenario: Ответ формы
 - **WHEN** форма вернула результат
 - **THEN** в ответе нет служебных параметров пресета
+
+### Requirement: Хук, остановивший цепочку без ошибки, виден
+Если хук вернул не `true` и не назвал ошибку, в журнал ошибок MODX SHALL писаться имя формы, пресета, хука и
+перечень невыполненных хуков. Ответ посетителю SHALL оставаться прежним, пока не включена настройка
+`si_error_on_failed_hook`; с ней посетитель SHALL получать ошибку `si_msg_hook_failed_err`.
+
+#### Scenario: Свой хук забыл return true
+- **WHEN** `hooks=crmHook,FormItSaveForm,email`, `crmHook` ничего не вернул, настройка выключена
+- **THEN** ответ «успешно», в журнале — `crmHook` и невыполненные `FormItSaveForm, email` (tests/hookstop.php)
+
+#### Scenario: Настройка включена
+- **WHEN** то же при `si_error_on_failed_hook=1`
+- **THEN** ответ с ошибкой, перехода на `redirectTo` нет, запись в журнале есть
+
+#### Scenario: Хук сам назвал ошибку
+- **WHEN** хук вызвал `addError` с текстом
+- **THEN** ошибка уходит посетителю как раньше, записи о хуке нет

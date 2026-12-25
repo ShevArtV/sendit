@@ -5,6 +5,7 @@
 include_once dirname(__FILE__) . '/siLogger.class.php';
 include_once dirname(__FILE__) . '/redirect.class.php';
 include_once dirname(__FILE__) . '/siprotection.class.php';
+include_once dirname(__FILE__) . '/hookstop.class.php';
 
 class SendIt
 {
@@ -1263,8 +1264,18 @@ class SendIt
             }
         }
 
+        $stop = empty($data['errors'])
+            ? SiHookStop::find($this->modx->placeholders, $plPrefix, $this->hooks)
+            : null;
+        if ($stop) {
+            $this->modx->log(\modX::LOG_LEVEL_ERROR, SiHookStop::message($stop, (string)$this->formName, (string)$this->presetName));
+        }
+
         if (!empty($data['errors'])) {
             $message = $this->params['validationErrorMessage'] ?? '';
+            $success = false;
+        } elseif ($stop && $this->modx->getOption('si_error_on_failed_hook', null, false)) {
+            $message = 'si_msg_hook_failed_err';
             $success = false;
         } else {
             $message = $this->params['successMessage'];
