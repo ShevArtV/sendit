@@ -17,6 +17,9 @@ return [
         [
             'source' => $this->config['resolvers'].'resolver.settings.php'
         ],
+        [
+            'source' => $this->config['resolvers'].'resolver.uninstall.php'
+        ],
         /*[
             'source' => $this->config['resolvers'].'resolver.setup.php'
         ],
