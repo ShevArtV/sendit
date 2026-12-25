@@ -21,3 +21,7 @@ TBD - created by archiving change security-hardening. Update Purpose after archi
 #### Scenario: Прокси не указан в настройке
 - **WHEN** запросы разных посетителей приходят с адреса прокси
 - **THEN** действуют повышенные потолки по адресу (tests/ratelimit.php)
+
+#### Scenario: Неверная маска подсети
+- **WHEN** в `si_trusted_proxies` у записи маска не целое число или больше длины адреса
+- **THEN** эта запись не действует, остальные работают (tests/clientip.php)

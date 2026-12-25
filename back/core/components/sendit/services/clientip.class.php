@@ -119,6 +119,10 @@ class siClientIp
             return $ip === $entry;
         }
         list($subnet, $bits) = explode('/', $entry, 2);
+        // «10.0.0.1/» и «10.0.0.1/abc» — опечатка, а не подсеть /0
+        if (!ctype_digit($bits)) {
+            return false;
+        }
         $bits = (int)$bits;
         $ipBin = @inet_pton($ip);
         $subnetBin = @inet_pton($subnet);
@@ -126,7 +130,7 @@ class siClientIp
             return false;
         }
         $maxBits = strlen($ipBin) * 8;
-        if ($bits < 0 || $bits > $maxBits) {
+        if ($bits > $maxBits) {
             return false;
         }
         $bytes = intdiv($bits, 8);

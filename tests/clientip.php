@@ -64,5 +64,40 @@ check(siClientIp::resolve(new modX([])) === '203.0.113.5', 'Порт у IPv4 о�
 $reset();
 check(siClientIp::resolve(new modX([])) === null, 'Без REMOTE_ADDR адрес не определить.');
 
+// Неверная маска — запись не действует: заголовку не верим. Верная работает, в том числе /0 и граница не по байту.
+$masks = [
+    ['203.0.113.5', '10.0.0.1/x', false],
+    ['203.0.113.5', '10.0.0.1/', false],
+    ['203.0.113.5', '/', false],
+    ['203.0.113.5', '/8', false],
+    ['203.0.113.5', '', false],
+    ['10.0.0.1', '10.0.0.0/8abc', false],
+    ['10.0.0.1', '10.0.0.0/-1', false],
+    ['10.0.0.1', '10.0.0.0/33', false],
+    ['10.0.0.1', '10.0.0.0/8/8', false],
+    ['2001:db8::1', '2001:db8::/x', false],
+    ['2001:db8::1', '2001:db8::/', false],
+    ['2001:db8::1', '2001:db8::/129', false],
+    ['2001:db8::1', '0.0.0.0/0', false],
+    ['10.0.0.1', '10.0.0.0/8', true],
+    ['11.0.0.1', '10.0.0.0/8', false],
+    ['172.31.0.1', '172.16.0.0/12', true],
+    ['172.32.0.1', '172.16.0.0/12', false],
+    ['10.0.0.1', '10.0.0.1/32', true],
+    ['10.0.0.2', '10.0.0.1/32', false],
+    ['203.0.113.5', '0.0.0.0/0', true],
+    ['2001:db8::1', '2001:db8::/32', true],
+    ['2001:db9::1', '2001:db8::/32', false],
+    ['2001:db8::1', '::/0', true],
+    ['10.0.0.1', '10.0.0.1/x, 10.0.0.0/8', true], // опечатка не мешает соседней записи
+];
+foreach ($masks as [$remote, $trusted, $isTrusted]) {
+    $reset();
+    $_SERVER['REMOTE_ADDR'] = $remote;
+    $_SERVER['HTTP_X_FORWARDED_FOR'] = strpos($trusted, '0/0') !== false || $trusted === '::/0' ? '' : '198.51.100.7';
+    $expected = $isTrusted ? ($_SERVER['HTTP_X_FORWARDED_FOR'] ?: null) : $remote;
+    check(siClientIp::resolve(new modX(['si_trusted_proxies' => $trusted])) === $expected, "Подсеть «{$trusted}», адрес {$remote}.");
+}
+
 $reset();
 echo "OK clientip\n";
