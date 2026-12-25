@@ -31,6 +31,15 @@ if ($transport->xpdo) {
                 }
             }
             break;
+        case xPDOTransport::ACTION_UNINSTALL:
+            // После обновления MODX возвращает элементы прежней версии, а файлов уже нет: плагин ломал бы сайт
+            foreach (['modPlugin', 'modSnippet'] as $class) {
+                $where = ['static' => 1, 'static_file:LIKE' => 'core/components/sendit/elements/%'];
+                foreach ($modx->getCollection($class, $where) as $element) {
+                    $element->remove();
+                }
+            }
+            break;
     }
 }
 

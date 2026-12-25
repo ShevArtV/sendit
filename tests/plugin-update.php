@@ -4,9 +4,10 @@
 class xPDOTransport { const PACKAGE_ACTION = 'a'; const ACTION_INSTALL = 0; const ACTION_UPGRADE = 1; const ACTION_UNINSTALL = 2; }
 class Obj
 {
-    public array $d; public int $saved = 0; public $value = '';
+    public array $d; public int $saved = 0; public bool $removed = false; public $value = '';
     public function __construct(array $d) { $this->d = $d; }
     public function set($k, $v): void { $this->d[$k] = $v; }
+    public function remove(): bool { return $this->removed = true; }
     public function save(): bool { $this->saved++; return true; }
 }
 function upgrade(int $action, ?Obj $plugin): bool
@@ -18,6 +19,11 @@ function upgrade(int $action, ?Obj $plugin): bool
         public function addPackage() { return true; }
         public function getManager() { return null; }
         public function getObject($class, $where) { return $class === 'modPlugin' && $where === ['name' => 'sendit'] ? $this->plugin : null; }
+        public function getCollection($class, $where)
+        {
+            check($where === ['static' => 1, 'static_file:LIKE' => 'core/components/sendit/elements/%'], 'Удаляются только элементы пакета.');
+            return $GLOBALS['elements'][$class];
+        }
     };
     $transport = (object)['xpdo' => $modx];
     $options = [xPDOTransport::PACKAGE_ACTION => $action];
@@ -38,6 +44,13 @@ check(is_file(__DIR__ . '/../back/' . $file), 'Файл плагина есть 
 $p = new Obj([]);
 check(upgrade(xPDOTransport::ACTION_INSTALL, $p) && $p->saved === 0, 'Новая установка плагин не правит.');
 check(upgrade(xPDOTransport::ACTION_UPGRADE, null), 'Плагина нет — резолвер не падает.');
+
+$elements = ['modPlugin' => [new Obj([])], 'modSnippet' => [new Obj([]), new Obj([])]];
+upgrade(xPDOTransport::ACTION_UPGRADE, null);
+check(!$elements['modPlugin'][0]->removed, 'Обновление элементы не удаляет.');
+$p = new Obj([]);
+check(upgrade(xPDOTransport::ACTION_UNINSTALL, $p) && $p->saved === 0, 'Удаление пакета завершается успешно.');
+check($elements['modPlugin'][0]->removed && $elements['modSnippet'][0]->removed && $elements['modSnippet'][1]->removed, 'Удаление пакета убирает плагин и сниппеты.');
 
 $build = file_get_contents(__DIR__ . '/../back/modxbuilder/sendit/build/build.package.php');
 check(strpos($build, 'parent::addPluginsToCategory($category, $plugins, $attr, false)') !== false, 'Сборщик не перезаписывает плагин и события.');
