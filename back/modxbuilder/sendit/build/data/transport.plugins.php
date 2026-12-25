@@ -5,6 +5,7 @@
  * @var string $namespace
  * @var array $categoryAttr
  */
+require_once __DIR__ . '/static.content.php';
 
 $plugins = array();
 
@@ -34,6 +35,7 @@ foreach($realPlugins as $realPlugin){
     $pluginData['id'] = 0;
     //TODO remove comment if you want make your plugin static
     $pluginData['static'] = 1;
+    $pluginData['plugincode'] = siStaticContent(MODX_BASE_PATH, $pluginData['static_file'], $pluginData['plugincode']);
     $plugin->fromArray($pluginData);
     $plugin->addMany($pluginEvents);
     $plugins[] = $plugin;

@@ -4,6 +4,7 @@
  * @var string $categoryName
  * @var string $namespace
  */
+require_once __DIR__ . '/static.content.php';
 
 $chunks = array();
 
@@ -26,6 +27,7 @@ foreach($realChunks as $realChunk){
     $chunkData['id'] = 0;
     //TODO remove comment if you want to make your chunks static
     $chunkData['static'] = 1;
+    $chunkData['snippet'] = siStaticContent(MODX_BASE_PATH, $chunkData['static_file'], $chunkData['snippet']);
     $chunk->fromArray($chunkData);
     $chunks[] = $chunk;
 }
