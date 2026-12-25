@@ -15,3 +15,11 @@ parameters:
         - tests/phpstan-stubs.php
     bootstrapFiles:
         - tests/phpstan-bootstrap.php
+    ignoreErrors:
+        # Плагин, сниппеты и скрипты установки выполняет MODX: переменные приходят оттуда.
+        -
+            identifier: variable.undefined
+            paths:
+                - back/assets/components/sendit/action.php
+                - back/core/components/sendit/elements
+                - back/modxbuilder/sendit/build/resolvers
