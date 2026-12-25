@@ -19,7 +19,14 @@ $modx->initialize('mgr');
 $modx->setLogLevel(modX::LOG_LEVEL_INFO);
 $modx->setLogTarget(XPDO_CLI_MODE ? 'ECHO' : 'HTML');
 
-$modxBuilder = new modxBuilder($modx,$buildConfig);
+// Плагин, который уже стоит на сайте, обновление не включает и приоритеты его событий не меняет;
+// код плагина обновляет resolver.settings.php
+$modxBuilder = new class($modx, $buildConfig) extends modxBuilder {
+    public function addPluginsToCategory(&$category, $plugins, &$attr, $updateObject = true)
+    {
+        return parent::addPluginsToCategory($category, $plugins, $attr, false);
+    }
+};
 
 //Сборка компонента
 $modxBuilder->buildComponent();

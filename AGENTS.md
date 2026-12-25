@@ -4,7 +4,7 @@
 Механика сборки (modxbuilder на dev-стенде xorek, не локально) и история версий — в карточке пакета
 `kb-tako-innovations/external-modx/sendit/README.md`. Линия MODX 3 — отдельный репозиторий `ShevArtV/sendit3`.
 
-Тесты — `for f in tests/*.php; do php "$f" || exit 1; done` (без БД, заглушки modX в самих тестах).
+Тесты и PHPStan — `composer check` (без БД, заглушки modX в самих тестах); новых ошибок PHPStan против прежнего тега быть не должно.
 
 ## Спецификации: OpenSpec (spec-driven development)
 

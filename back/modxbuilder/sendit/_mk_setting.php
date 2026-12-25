@@ -68,6 +68,12 @@ $defs = array(
         'namespace' => 'sendit',
         'area'      => 'uploads',
     ),
+    'si_error_on_failed_hook' => array(
+        'value'     => '0',
+        'xtype'     => 'combo-boolean',
+        'namespace' => 'sendit',
+        'area'      => '',
+    ),
 );
 
 foreach ($defs as $key => $data) {

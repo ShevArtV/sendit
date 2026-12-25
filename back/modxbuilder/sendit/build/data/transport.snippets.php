@@ -4,6 +4,7 @@
  * @var string $categoryName
  * @var string $namespace
  */
+require_once __DIR__ . '/static.content.php';
 
 $snippets = array();
 
@@ -26,6 +27,8 @@ foreach($realSnippets as $realSnippet){
     $snippetData['id'] = 0;
     //TODO remove comment if you want to make your snippets static
     $snippetData['static'] = 1;
+    // content — второе имя того же поля: без него fromArray вернул бы копию из БД
+    $snippetData['snippet'] = $snippetData['content'] = siStaticContent(MODX_BASE_PATH, $snippetData['static_file'], $snippetData['snippet']);
     $snippet->fromArray($snippetData);
     $snippets[] = $snippet;
 }

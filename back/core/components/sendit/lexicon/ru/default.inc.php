@@ -165,3 +165,7 @@ $_lang['setting_si_check_file_content'] = 'Проверять содержимо
 $_lang['setting_si_check_file_content_desc'] = 'Загруженный файл принимается, только если его содержимое соответствует расширению. Нужно расширение PHP fileinfo.';
 $_lang['si_msg_file_content_err'] = 'Содержимое файла не соответствует его расширению. ';
 $_lang['si_account_exists_subject'] = 'Регистрация на сайте';
+
+$_lang['setting_si_error_on_failed_hook'] = 'Ошибка, если хук не сработал';
+$_lang['setting_si_error_on_failed_hook_desc'] = 'Хук вернул не true и не назвал ошибку: посетитель получит сообщение об ошибке вместо «успешно». Выключено — ответ прежний, запись остаётся только в журнале ошибок MODX.';
+$_lang['si_msg_hook_failed_err'] = 'Не удалось обработать форму. Попробуйте ещё раз позже.';

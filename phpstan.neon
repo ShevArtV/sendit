@@ -1,0 +1,17 @@
+# Статический анализ пакета. Запуск — composer check, обязателен перед сборкой.
+parameters:
+    level: 5
+    # Типы из phpDoc MODX не гарантированы: modX::$user и modX::$context бывают null.
+    treatPhpDocTypesAsCertain: false
+    phpVersion: 70400
+    paths:
+        - back/core/components/sendit
+        - back/assets/components/sendit
+        - back/modxbuilder/sendit/build/resolvers
+    scanDirectories:
+        - vendor/modx/revolution/core/model/modx
+        - vendor/modx/revolution/core/xpdo
+    scanFiles:
+        - tests/phpstan-stubs.php
+    bootstrapFiles:
+        - tests/phpstan-bootstrap.php
