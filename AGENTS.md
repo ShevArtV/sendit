@@ -6,7 +6,7 @@
 
 Тесты и PHPStan — `composer check` (без БД, заглушки modX в самих тестах); новых ошибок PHPStan против прежнего тега быть не должно.
 Адреса и форма заказа — PHPUnit (`tests/unit`, поддельный miniShop2 в `Fakes.php`) и `tests/orderfields.mjs`;
-`SENDIT_CORE=<core/components/sendit>` прогоняет их на другой версии. Infection 0.35+ нужен PHP 8.3 с pcov из ini:
+`SENDIT_CORE=<каталог core с components/sendit>` прогоняет их на другой версии. Infection 0.35+ нужен PHP 8.3 с pcov из ini:
 `infection.phar run --git-diff-lines --git-diff-base=<SHA прежнего тега>` (настройки — `infection.json5`).
 
 ## Спецификации: OpenSpec (spec-driven development)
