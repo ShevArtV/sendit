@@ -16,7 +16,7 @@ class OrderAddressesTest extends TestCase
         $_POST = $_REQUEST = [];
         $_COOKIE['siSession'] = self::SID;
         $this->modx = new modX();
-        $this->modx->options['si_cabinet_address_fields'] = 'country_code, federal,,corpus,city';
+        $this->modx->options['si_cabinet_address_fields'] = 'country_code, federal,,city,corpus';
         $this->address(1, self::HOME, true);
         $this->address(2, self::WORK, false);
         $this->nextRequest();
@@ -232,8 +232,15 @@ class OrderAddressesTest extends TestCase
         $_COOKIE['siSession'] = self::SID;
         $this->modx->options['si_cabinet_actions'] = 'repeat,pay';
         self::assertFalse($apply(), 'действие addresses выключено');
-        self::assertSame([], $this->order()->data);
         $this->modx->options['si_cabinet_actions'] = 'addresses';
+        $this->order()->data = ['city' => 'Казань'];
+        self::assertFalse($apply(), 'адрес уже начат');
+        $this->order()->data = [];
+        $rows = $this->modx->rows;
+        $this->modx->rows = [];
+        self::assertFalse($apply(), 'нет основного адреса');
+        $this->modx->rows = $rows;
+        self::assertSame([], $this->order()->data);
         self::assertTrue($apply());
         self::assertFalse($apply(), 'выбор уже есть');
     }
@@ -302,6 +309,7 @@ class OrderAddressesTest extends TestCase
         self::assertEquals(['delivery' => 3, 'city' => 'Клин', 'corpus' => '2', 'phone' => '+7'], array_filter($fields));
         self::assertSame('', $fields['country_code']);
         self::assertArrayNotHasKey('payment', $fields);
+        self::assertArrayNotHasKey('email', $fields, 'пустой контакт прошлого заказа не стирает текущий');
     }
 
     private function cabinet(string $class)

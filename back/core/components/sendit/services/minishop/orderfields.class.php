@@ -88,14 +88,14 @@ class siOrderFields
             || self::stored($modx) !== null) {
             return false;
         }
-        $order = (array)$ms2->order->get();
+        $order = $ms2->order->get();
         foreach (array_diff(self::addressFields($modx), self::CONTACT_FIELDS) as $key) {
             if (($order[$key] ?? '') !== '') {
                 return false;
             }
         }
         include_once __DIR__ . '/addresses.class.php';
-        $address = siUserAddresses::getDefaultFields($modx, (int)$modx->user->get('id'));
+        $address = siUserAddresses::getDefaultFields($modx, $modx->user->get('id'));
         if (!$address) {
             return false;
         }
@@ -174,7 +174,7 @@ class siOrderFields
         $fields = $session[self::SESSION_KEY] ?? null;
         $userId = (int)$modx->user->get('id');
         // без владельца — выбор, сделанный до обновления на 2.14.0
-        return is_array($fields) && (int)($session[self::SESSION_OWNER_KEY] ?? $userId) === $userId ? $fields : null;
+        return is_array($fields) && ($session[self::SESSION_OWNER_KEY] ?? $userId) === $userId ? $fields : null;
     }
 
     /**

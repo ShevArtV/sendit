@@ -42,7 +42,7 @@ class FakeUser
     public int $id = 7;
     public bool $auth = true;
 
-    public function get(string $key): int { return $this->id; }
+    public function get(string $key): string { return (string)$this->id; }
     public function isAuthenticated(string $ctx): bool { return $this->auth; }
 }
 
