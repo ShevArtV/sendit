@@ -13,6 +13,8 @@ export class OrderFields extends Base {
   fill(fields) {
     const form = document.querySelector(this.config.rootSelector);
     if (!form) return;
+    const event = new CustomEvent('si:orderfields:fill', {cancelable: true, detail: {fields, form}});
+    if (!document.dispatchEvent(event)) return;
     for (const [key, value] of Object.entries(fields)) {
       form.querySelectorAll(`[name="${CSS.escape(key)}"]`).forEach(field => {
         if (['radio', 'checkbox'].includes(field.type)) {

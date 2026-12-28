@@ -1,7 +1,7 @@
 # form-validation Specification
 
 ## Purpose
-TBD - created by archiving change security-hardening. Update Purpose after archive.
+Проверка форм, экранирование значений и состав ответа браузеру по пресету.
 
 ## Requirements
 

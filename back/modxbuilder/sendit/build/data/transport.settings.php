@@ -17,6 +17,7 @@ if(!$realSettings) return $settings;
 $packageDefaults = array(
     'si_cabinet_page_id' => '0',
     'si_cabinet_checkout_id' => '0',
+    'si_cabinet_address_fields' => '',
     'si_code_sender' => '',
     'si_code_sender_path' => '',
     'si_trusted_proxies' => '',

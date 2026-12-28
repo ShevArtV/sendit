@@ -8,7 +8,8 @@
   },
   "require-dev": {
     "modx/revolution": "2.8.9-pl",
-    "phpstan/phpstan": "^2.1"
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^9.6"
   },
   "config": {
     "platform": {
@@ -22,7 +23,11 @@
     }
   },
   "scripts": {
-    "test": "for f in tests/*.php; do case $f in tests/phpstan-*) continue;; esac; php $f || exit 1; done",
+    "test": [
+      "for f in tests/*.php; do case $f in tests/phpstan-*) continue;; esac; php $f || exit 1; done",
+      "phpunit",
+      "node tests/orderfields.mjs"
+    ],
     "analyse": "phpstan analyse --no-progress --memory-limit=2G",
     "check": [
       "@test",

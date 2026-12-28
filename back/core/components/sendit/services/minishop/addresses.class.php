@@ -97,7 +97,7 @@ class siUserAddresses extends siCabinet
     }
 
     /**
-     * Создание или правка адреса. Поля адреса — ключи полей заказа miniShop2 (siOrderFields::ADDRESS_FIELDS).
+     * Создание или правка адреса. Поля адреса — ключи полей заказа miniShop2 (siOrderFields::addressFields).
      * @return array
      */
     public function save(): array
@@ -107,7 +107,7 @@ class siUserAddresses extends siCabinet
             return $this->SendIt->error('si_msg_cabinet_address_nf');
         }
         $fields = [];
-        foreach (siOrderFields::ADDRESS_FIELDS as $key) {
+        foreach (siOrderFields::addressFields($this->modx) as $key) {
             if (isset($_POST[$key]) && !is_array($_POST[$key])) {
                 $fields[$key] = trim((string)$_POST[$key]);
             }
@@ -188,7 +188,7 @@ class siUserAddresses extends siCabinet
         if (!$address = $this->getAddress()) {
             return $this->SendIt->error('si_msg_cabinet_address_nf');
         }
-        [$error, $data] = $this->before('applyAddress', ['orderFields' => siOrderFields::fillAddress(self::getFields($address))], $address);
+        [$error, $data] = $this->before('applyAddress', ['orderFields' => siOrderFields::fillAddress($this->modx, self::getFields($address))], $address);
         if ($error) {
             return $this->SendIt->error($error);
         }

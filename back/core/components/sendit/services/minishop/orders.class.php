@@ -95,14 +95,14 @@ class siUserOrders extends siCabinet
     {
         $fields = [];
         if ($address = $order->getOne('Address')) {
-            foreach (siOrderFields::ADDRESS_FIELDS as $key) {
+            foreach (siOrderFields::addressFields($this->modx) as $key) {
                 $fields[$key] = (string)$address->get($key);
             }
         }
         return array_merge(array_filter([
             'delivery' => (int)$order->get('delivery'),
             'payment' => (int)$order->get('payment'),
-        ]), siOrderFields::fillAddress(array_filter($fields)));
+        ]), siOrderFields::fillAddress($this->modx, array_filter($fields)));
     }
 
     /**
