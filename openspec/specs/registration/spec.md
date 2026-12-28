@@ -1,7 +1,7 @@
 # registration Specification
 
 ## Purpose
-TBD - created by archiving change security-hardening. Update Purpose after archive.
+Регистрация пользователя: какие поля, группы и служебные ключи может задать форма и что видно в ответе.
 
 ## Requirements
 

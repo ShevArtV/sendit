@@ -1,7 +1,7 @@
 # rate-limits Specification
 
 ## Purpose
-TBD - created by archiving change security-hardening. Update Purpose after archive.
+Лимиты отправки форм и определение адреса клиента за прокси.
 
 ## Requirements
 

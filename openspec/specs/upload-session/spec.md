@@ -1,7 +1,7 @@
 # upload-session Specification
 
 ## Purpose
-TBD - created by archiving change security-hardening. Update Purpose after archive.
+Сессия загрузки файлов: идентификатор, границы каталога, расширения, объём и содержимое.
 
 ## Requirements
 

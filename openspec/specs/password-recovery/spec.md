@@ -1,7 +1,7 @@
 # password-recovery Specification
 
 ## Purpose
-TBD - created by archiving change security-hardening. Update Purpose after archive.
+Восстановление пароля и активация учётной записи по одноразовому секрету из письма.
 
 ## Requirements
 

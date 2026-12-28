@@ -78,7 +78,7 @@ $defs = array(
         'value'     => '',
         'xtype'     => 'textfield',
         'namespace' => 'sendit',
-        'area'      => 'cabinet',
+        'area'      => 'si_cabinet',
     ),
 );
 
