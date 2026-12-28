@@ -1,0 +1,9 @@
+{
+    "source": {
+        "directories": ["back/core/components/sendit/services/minishop"]
+    },
+    "bootstrap": "./tests/unit/bootstrap.php",
+    "timeout": 60,
+    "phpUnit": {"configDir": "."},
+    "mutators": {"@default": true}
+}

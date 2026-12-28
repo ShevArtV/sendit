@@ -80,6 +80,8 @@ $_lang['setting_si_cabinet_page_id'] = 'Страница кабинета';
 $_lang['setting_si_cabinet_page_id_desc'] = 'ID ресурса, на который ведут вход и регистрация (пресеты с redirectTo или afterLoginRedirectId = cabinet). 0 — без перехода. Параметр пресета с ID или URL важнее.';
 $_lang['setting_si_cabinet_checkout_id'] = 'Страница оформления заказа';
 $_lang['setting_si_cabinet_checkout_id_desc'] = 'ID ресурса, на который ведёт повтор заказа. Параметр пресета redirectTo важнее. По умолчанию: 0 (без перехода).';
+$_lang['setting_si_cabinet_address_fields'] = 'Дополнительные поля адреса';
+$_lang['setting_si_cabinet_address_fields_desc'] = 'Ключи полей заказа через запятую, которые сохраняются в адресе покупателя вместе со штатными полями miniShop2. Например: country_code,corpus. При выборе другого адреса эти поля очищаются. По умолчанию: пусто.';
 $_lang['setting_si_cabinet_cancel_statuses'] = 'Статусы, из которых покупатель может отменить заказ';
 $_lang['setting_si_cabinet_cancel_statuses_desc'] = 'ID статусов miniShop2 через запятую. Отмена переводит заказ в статус из ms2_status_canceled. По умолчанию: 1 (Новый).';
 $_lang['setting_si_cabinet_pay_statuses'] = 'Статусы, в которых покупатель может оплатить заказ';

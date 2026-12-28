@@ -74,6 +74,12 @@ $defs = array(
         'namespace' => 'sendit',
         'area'      => '',
     ),
+    'si_cabinet_address_fields' => array(
+        'value'     => '',
+        'xtype'     => 'textfield',
+        'namespace' => 'sendit',
+        'area'      => 'cabinet',
+    ),
 );
 
 foreach ($defs as $key => $data) {

@@ -8,6 +8,7 @@ class miniShop2
     public $cart;
     /** @var msOrderInterface */
     public $order;
+    public $initialized = [];
     public function initialize(string $ctx = 'web', array $scriptProperties = []): bool {}
     public function formatPrice($price = 0) {}
     public function formatWeight($weight = 0) {}
